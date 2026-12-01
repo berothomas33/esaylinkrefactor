@@ -129,9 +129,11 @@ public final class OnboardingClient {
         }
         state.saveChallenge(challenge);
         state.savePublicKey(publicKey);
-
+// TODO :FIRST GENERATAION RANDOM KEK
         byte[] kek = new byte[KEK_LENGTH_BYTES];
         new SecureRandom().nextBytes(kek);
+
+
         try {
             String encryptedKek;
             try {
@@ -144,7 +146,9 @@ public final class OnboardingClient {
             checked(exchange.getStatusCode(), exchange.getMessage());
             KeyExchangeResponse.Data keyData = exchange.getData();
             String kbpk = required(keyData != null ? keyData.getMak() : null, "Key exchange returned no KBPK");
+            // TODO : INJECT CLEAR KEK IN SIDE INDEXS0 000000 BECUSE ONLY ZERO ACEEPET CLEAR Value
             keys.writeClearKek(kek);
+            //
             keys.writeKeyBlock(Key.KBPK, kbpk);
             requireKcv(keys, Key.KBPK, keyData.getMakKcv());
         } finally {
