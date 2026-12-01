@@ -32,6 +32,7 @@ import java.util.Locale;
 import java.util.Map;
 
 import androidx.annotation.Nullable;
+import io.reactivex.rxjava3.core.Completable;
 import io.reactivex.rxjava3.core.Single;
 
 public final class OnboardingClient {
@@ -78,82 +79,103 @@ public final class OnboardingClient {
      * the cycle with the terminal not onboarded.
      */
     public Single<CreateTokenResult> runOfflineCycle(String sn, OnboardingState state) {
-        return Single.fromCallable(() -> {
-            state.resetCompletion();
-            Map<String, String> headers = HostHeaders.build(sn);
-            TerminalKeys keys = PedEnvelopeCrypto.keys();
-
-            bootstrapMak(headers, keys, state);
-
-            String appTdk = checked(connection.onboardingHandshake(headers).blockingGet());
-            keys.writeKeyBlock(Key.APP_TDK, required(appTdk, "Handshake returned no APP_TDK"));
-
-            Map<String, String> encryptedHeaders = HostHeaders.buildForEncryptedOnboarding();
-            EncryptedOnboardingRequest identity = new EncryptedOnboardingRequest(
-                    PedEnvelopeCrypto.encrypt(Key.APP_TDK, new Gson().toJson(new OnboardingIdentity(
-                            HostAppKeys.SYSTEM_APP_KEY, HostAppKeys.AGGREGATOR_APP_KEY, sn))));
-            OnboardingResponse onboarding = connection.onboarding(encryptedHeaders, identity).blockingGet();
-            checked(onboarding.getStatusCode(), onboarding.getMessage());
-            String serviceAccount = injectSessionKeys(onboarding, keys, sn);
-            state.saveServiceAccount(serviceAccount);
-
-            checked(connection.onboardingConfirm(encryptedHeaders, identity).blockingGet());
-            Log.i(TAG, "RKI onboarding confirmed — TDK and TPK in the PED");
-
-            CreateTokenResponse tokenResponse = createToken(headers, serviceAccount).blockingGet();
-            checked(tokenResponse.getStatusCode(), tokenResponse.getMessage());
-            CreateTokenResult token = requireTokenData(tokenResponse).blockingGet();
-            state.saveAccessToken(token.getAccessToken());
-            if (token.getExpiration() != null) {
-                state.saveTokenExpiration(token.getExpiration());
-            }
-            state.markOfflineOnboarded();
-            return token;
-        });
+        return Completable.fromAction(state::resetCompletion)
+                .andThen(Single.defer(() -> {
+                    Map<String, String> headers = HostHeaders.build(sn);
+                    Map<String, String> encryptedHeaders = HostHeaders.buildForEncryptedOnboarding();
+                    TerminalKeys keys = PedEnvelopeCrypto.keys();
+                    return bootstrapMak(headers, keys, state)
+                            .andThen(connection.onboardingHandshake(headers))
+                            .flatMap(handshake -> Single.just(
+                                    required(checked(handshake), "Handshake returned no APP_TDK")))
+                            .flatMap(appTdk -> {
+                                keys.writeKeyBlock(Key.APP_TDK, appTdk);
+                                EncryptedOnboardingRequest identity = new EncryptedOnboardingRequest(
+                                        PedEnvelopeCrypto.encrypt(Key.APP_TDK, new Gson().toJson(
+                                                new OnboardingIdentity(HostAppKeys.SYSTEM_APP_KEY,
+                                                        HostAppKeys.AGGREGATOR_APP_KEY, sn))));
+                                return connection.onboarding(encryptedHeaders, identity)
+                                        .flatMap(onboarding -> {
+                                            checked(onboarding.getStatusCode(), onboarding.getMessage());
+                                            return Single.fromCallable(
+                                                    () -> injectSessionKeys(onboarding, keys, sn));
+                                        })
+                                        .flatMap(serviceAccount -> {
+                                            state.saveServiceAccount(serviceAccount);
+                                            return connection.onboardingConfirm(encryptedHeaders, identity)
+                                                    .flatMap(confirm -> {
+                                                        checked(confirm);
+                                                        Log.i(TAG,
+                                                                "RKI onboarding confirmed — TDK and TPK in the PED");
+                                                        return createToken(headers, serviceAccount);
+                                                    });
+                                        });
+                            })
+                            .flatMap(tokenResponse -> {
+                                checked(tokenResponse.getStatusCode(), tokenResponse.getMessage());
+                                return requireTokenData(tokenResponse);
+                            })
+                            .doOnSuccess(token -> {
+                                state.saveAccessToken(token.getAccessToken());
+                                if (token.getExpiration() != null) {
+                                    state.saveTokenExpiration(token.getExpiration());
+                                }
+                                state.markOfflineOnboarded();
+                            });
+                }));
     }
 
     /** ①–③: the SACS, the host's public key, then the KEK out and the MAK back. */
-    private void bootstrapMak(Map<String, String> headers, TerminalKeys keys, OnboardingState state) {
-        String sacs = required(checked(connection.offlineHandshake(headers).blockingGet()),
-                "Handshake returned no SACS");
-        state.saveSacs(sacs);
-
-        String challenge = ChallengeGenerator.generate();
-        OnboardingResponse offline = connection.offlineOnboarding(headers, new OnboardingRequest(challenge))
-                .blockingGet();
-        checked(offline.getStatusCode(), offline.getMessage());
-        OnboardingResult data = offline.getData();
-        String publicKey = data != null ? data.getPublicKey() : null;
-        if (publicKey == null || !HmacSigner.verify(publicKey + challenge, sacs, data.getSignature())) {
-            throw new OnboardingException(offline.getStatusCode(), "Offline onboarding signature verification failed");
-        }
-        state.saveChallenge(challenge);
-        state.savePublicKey(publicKey);
-// TODO :FIRST GENERATAION RANDOM KEK
-        byte[] kek = new byte[KEK_LENGTH_BYTES];
-        new SecureRandom().nextBytes(kek);
-
-
-        try {
-            String encryptedKek;
-            try {
-                encryptedKek = RsaPublicKeyEncryptor.encryptToHex(publicKey, kek);
-            } catch (GeneralSecurityException e) {
-                throw new OnboardingException(0, "Failed to RSA-encrypt the KEK: " + e.getMessage());
-            }
-            KeyExchangeResponse exchange = connection.keyExchange(headers, new KeyExchangeRequest(encryptedKek))
-                    .blockingGet();
-            checked(exchange.getStatusCode(), exchange.getMessage());
-            KeyExchangeResponse.Data keyData = exchange.getData();
-            String mak = required(keyData != null ? keyData.getMak() : null, "Key exchange returned no MAK");
-            // TODO : INJECT CLEAR KEK IN SIDE INDEXS0 000000 BECUSE ONLY ZERO ACEEPET CLEAR Value
-            keys.writeClearKek(kek);
-            //
-            keys.writeKeyBlock(Key.MAK, mak);
-            requireKcv(keys, Key.MAK, keyData.getMakKcv());
-        } finally {
-            Arrays.fill(kek, (byte) 0);
-        }
+    private Completable bootstrapMak(Map<String, String> headers, TerminalKeys keys,
+            OnboardingState state) {
+        return connection.offlineHandshake(headers)
+                .flatMap(handshake -> Single.just(
+                        required(checked(handshake), "Handshake returned no SACS")))
+                .flatMap(sacs -> {
+                    state.saveSacs(sacs);
+                    String challenge = ChallengeGenerator.generate();
+                    return connection.offlineOnboarding(headers, new OnboardingRequest(challenge))
+                            .flatMap(offline -> {
+                                checked(offline.getStatusCode(), offline.getMessage());
+                                OnboardingResult data = offline.getData();
+                                String publicKey = data != null ? data.getPublicKey() : null;
+                                if (publicKey == null || !HmacSigner.verify(
+                                        publicKey + challenge, sacs, data.getSignature())) {
+                                    return Single.<String>error(new OnboardingException(
+                                            offline.getStatusCode(),
+                                            "Offline onboarding signature verification failed"));
+                                }
+                                state.saveChallenge(challenge);
+                                state.savePublicKey(publicKey);
+                                // TODO :FIRST GENERATAION RANDOM KEK
+                                byte[] kek = new byte[KEK_LENGTH_BYTES];
+                                new SecureRandom().nextBytes(kek);
+                                return Single.fromCallable(() -> {
+                                    try {
+                                        return RsaPublicKeyEncryptor.encryptToHex(publicKey, kek);
+                                    } catch (GeneralSecurityException e) {
+                                        throw new OnboardingException(0,
+                                                "Failed to RSA-encrypt the KEK: " + e.getMessage());
+                                    }
+                                })
+                                .flatMap(encryptedKek -> connection.keyExchange(headers,
+                                        new KeyExchangeRequest(encryptedKek))
+                                        .flatMap(exchange -> {
+                                            checked(exchange.getStatusCode(), exchange.getMessage());
+                                            KeyExchangeResponse.Data keyData = exchange.getData();
+                                            String mak = required(
+                                                    keyData != null ? keyData.getMak() : null,
+                                                    "Key exchange returned no MAK");
+                                            // TODO : INJECT CLEAR KEK IN SIDE INDEXS0 000000 BECUSE ONLY ZERO ACEEPET CLEAR Value
+                                            keys.writeClearKek(kek);
+                                            keys.writeKeyBlock(Key.MAK, mak);
+                                            requireKcv(keys, Key.MAK, keyData.getMakKcv());
+                                            return Single.just("");
+                                        }))
+                                .doFinally(() -> Arrays.fill(kek, (byte) 0));
+                            });
+                })
+                .ignoreElement();
     }
 
     /** ⑤: the service account opened, the signature checked, then TDK and TPK in and checked. */

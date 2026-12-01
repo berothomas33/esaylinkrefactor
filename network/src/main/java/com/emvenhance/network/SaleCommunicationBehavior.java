@@ -34,6 +34,7 @@ import java.net.UnknownHostException;
 import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 
 import io.reactivex.rxjava3.core.Completable;
@@ -144,7 +145,7 @@ public final class SaleCommunicationBehavior implements CommunicationBehavior {
 
         String accessToken;
         try {
-            accessToken = validAccessToken();
+            accessToken = await(validAccessToken());
         } catch (RuntimeException e) {
             return answerOf(notReached("Token refresh", unwrapped(e)));
         }
@@ -199,7 +200,8 @@ public final class SaleCommunicationBehavior implements CommunicationBehavior {
             try {
                 response = await(connection.reverse(headers, request));
             } catch (RuntimeException e) {
-                String accessToken = hostStatusCode(e) == HOST_AUTO_RESET ? reOnboard("Reversal") : null;
+                String accessToken = hostStatusCode(e) == HOST_AUTO_RESET
+                        ? await(reOnboard("Reversal")).orElse(null) : null;
                 if (accessToken == null) {
                     throw e;
                 }
@@ -216,40 +218,50 @@ public final class SaleCommunicationBehavior implements CommunicationBehavior {
             Log.i(TAG, what + " not sent: the request never went to the host");
             return null;
         }
-        return withMToken(HostHeaders.buildAuthenticated(sn, validAccessToken()));
+        return withMToken(HostHeaders.buildAuthenticated(sn, await(validAccessToken())));
     }
 
     /** The access token, refreshed when due; a 999 on the refresh re-onboards (card acceptance). */
-    private String validAccessToken() {
-        try {
-            return await(onboarding.ensureValidAccessToken(HostHeaders.build(sn), onboardingState));
-        } catch (RuntimeException e) {
-            String accessToken = hostStatusCode(e) == HOST_AUTO_RESET ? reOnboard("Token refresh") : null;
-            if (accessToken == null) {
-                throw e;
-            }
-            return accessToken;
-        }
+    private Single<String> validAccessToken() {
+        return onboarding.ensureValidAccessToken(HostHeaders.build(sn), onboardingState)
+                .onErrorResumeNext(e -> {
+                    Throwable cause = e instanceof RuntimeException ? unwrapped((RuntimeException) e) : e;
+                    if (hostStatusCode(cause) != HOST_AUTO_RESET) {
+                        return Single.error(asRuntime(cause));
+                    }
+                    return reOnboard("Token refresh")
+                            .flatMap(accessToken -> accessToken
+                                    .map(token -> Single.just(token))
+                                    .orElseGet(() -> Single.error(asRuntime(cause))));
+                });
+    }
+
+    private static RuntimeException asRuntime(Throwable e) {
+        return e instanceof RuntimeException ? (RuntimeException) e : new SaleException(e.getMessage(), e);
     }
 
     /**
      * Card acceptance's auto re-onboarding ({@code autoReset} + {@code AutoReOnboardingManager}):
-     * the whole onboarding again — new MAK, TDK, TPK, service account, token. Runs on the
-     * transaction's thread, so the card waits. The new access token, or {@code null} when it
-     * failed (the terminal is then not onboarded: later sales are not sent).
+     * the whole onboarding again — new MAK, TDK, TPK, service account, token. Composed as Rx;
+     * the caller decides where to await it. The new access token, or {@link Optional#empty()}
+     * when it failed (the terminal is then not onboarded: later sales are not sent).
      */
-    @Nullable
-    private String reOnboard(String what) {
-        Log.w(TAG, what + ": host code " + HOST_AUTO_RESET + " — re-onboarding, then the call once more");
-        try {
-            String accessToken = onboarding.runOfflineCycle(sn, onboardingState).blockingGet().getAccessToken();
-            Log.i(TAG, what + ": re-onboarded — sending once more");
-            return accessToken;
-        } catch (RuntimeException e) {
-            Throwable cause = unwrapped(e);
-            Log.w(TAG, what + ": re-onboarding failed (" + cause.getMessage() + ") — " + what + " fails");
-            return null;
-        }
+    private Single<Optional<String>> reOnboard(String what) {
+        return Single.defer(() -> {
+            Log.w(TAG, what + ": host code " + HOST_AUTO_RESET + " — re-onboarding, then the call once more");
+            return onboarding.runOfflineCycle(sn, onboardingState)
+                    .map(result -> {
+                        String accessToken = result.getAccessToken();
+                        Log.i(TAG, what + ": re-onboarded — sending once more");
+                        return Optional.ofNullable(accessToken);
+                    })
+                    .onErrorResumeNext(e -> {
+                        Throwable cause = e instanceof RuntimeException ? unwrapped((RuntimeException) e) : e;
+                        Log.w(TAG, what + ": re-onboarding failed (" + cause.getMessage() + ") — "
+                                + what + " fails");
+                        return Single.just(Optional.<String>empty());
+                    });
+        });
     }
 
     /**
@@ -330,7 +342,7 @@ public final class SaleCommunicationBehavior implements CommunicationBehavior {
         } catch (RuntimeException e) {
             Throwable cause = unwrapped(e);
             if (!afterReOnboarding && hostStatusCode(cause) == HOST_AUTO_RESET) {
-                String accessToken = reOnboard(step);
+                String accessToken = await(reOnboard(step)).orElse(null);
                 if (accessToken != null) {
                     return callSale(HostHeaders.buildAuthenticated(sn, accessToken), config, emvResult,
                             asyncRequestId, singleTap, true);
