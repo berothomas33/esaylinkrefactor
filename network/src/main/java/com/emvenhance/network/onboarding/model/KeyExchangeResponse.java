@@ -4,7 +4,7 @@ import com.google.gson.annotations.SerializedName;
 
 import androidx.annotation.Nullable;
 
-/** RKI pilot key exchange answer: the KBPK ("mak") as TR-31 under the KEK, and its KCV. */
+/** RKI pilot key exchange answer: the MAK ("mak") as TR-31 under the KEK, and its KCV. */
 public final class KeyExchangeResponse {
 
     @SerializedName("statusCode")

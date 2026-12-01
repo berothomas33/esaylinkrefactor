@@ -31,12 +31,12 @@ public interface OnboardingApiConnection {
     Single<OnboardingResponse> offlineOnboarding(@HeaderMap Map<String, String> headers,
             @Body OnboardingRequest request);
 
-    /** RKI pilot ③: the RSA-wrapped KEK → the KBPK ("MAK") as TR-31 under the KEK. */
+    /** RKI pilot ③: the RSA-wrapped KEK → the MAK as TR-31 under the KEK. */
     @POST("foundation/rki/offline/key-exchange")
     Single<KeyExchangeResponse> keyExchange(@HeaderMap Map<String, String> headers,
             @Body KeyExchangeRequest request);
 
-    /** RKI ④: the APP_TDK as TR-31 under the KBPK. */
+    /** RKI ④: the APP_TDK as TR-31 under the MAK. */
     @GET("foundation/rki/onboarding/handshake")
     Single<OnboardingStatusResponse> onboardingHandshake(@HeaderMap Map<String, String> headers);
 

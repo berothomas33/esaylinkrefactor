@@ -48,7 +48,7 @@ public final class OnboardingResult {
         return publicKey;
     }
 
-    /** The TDK as a TR-31 key block under the KBPK. */
+    /** The TDK as a TR-31 key block under the MAK. */
     @Nullable
     public String getTransactionKey() {
         return transactionKey;
@@ -59,7 +59,7 @@ public final class OnboardingResult {
         return transactionKeyKcv;
     }
 
-    /** The TPK as a TR-31 key block under the KBPK. */
+    /** The TPK as a TR-31 key block under the MAK. */
     @Nullable
     public String getPinKey() {
         return pinKey;

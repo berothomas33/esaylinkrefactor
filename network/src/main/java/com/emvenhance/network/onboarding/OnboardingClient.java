@@ -60,14 +60,14 @@ public final class OnboardingClient {
     /**
      * The RKI onboarding, step for step as card acceptance {@code develop_rki_pilot}
      * ({@code ConfigurationActivity.offlineHandShake → … → onboardingConfirmation →
-     * processAuthentication}). ①–③ stand in for real RKI: they put the KBPK in the PED; once
-     * the KBPK is injected by RKI, the cycle starts at ④.
+     * processAuthentication}). ①–③ stand in for real RKI: they put the MAK in the PED; once
+     * the MAK is injected by RKI, the cycle starts at ④.
      *
      * <pre>
      * ① GET  rki/offline/handshake       → SACS
      * ② POST rki/offline/onboarding      challenge → publicKey (HMAC(publicKey + challenge, SACS))
-     * ③ POST rki/offline/key-exchange    RSA(publicKey, KEK) → KBPK as TR-31 under the KEK, KCV
-     * ④ GET  rki/onboarding/handshake    → APP_TDK as TR-31 under the KBPK
+     * ③ POST rki/offline/key-exchange    RSA(publicKey, KEK) → MAK as TR-31 under the KEK, KCV
+     * ④ GET  rki/onboarding/handshake    → APP_TDK as TR-31 under the MAK
      * ⑤ POST rki/onboarding              APP_TDK(identity) → TDK, TPK (TR-31) + KCVs,
      *                                     APP_TDK(serviceAccount), HMAC(…, sn + systemKey + aggregatorKey)
      * ⑥ POST rki/onboarding/confirm      the same APP_TDK(identity)
@@ -83,7 +83,7 @@ public final class OnboardingClient {
             Map<String, String> headers = HostHeaders.build(sn);
             TerminalKeys keys = PedEnvelopeCrypto.keys();
 
-            bootstrapKbpk(headers, keys, state);
+            bootstrapMak(headers, keys, state);
 
             String appTdk = checked(connection.onboardingHandshake(headers).blockingGet());
             keys.writeKeyBlock(Key.APP_TDK, required(appTdk, "Handshake returned no APP_TDK"));
@@ -112,8 +112,8 @@ public final class OnboardingClient {
         });
     }
 
-    /** ①–③: the SACS, the host's public key, then the KEK out and the KBPK back. */
-    private void bootstrapKbpk(Map<String, String> headers, TerminalKeys keys, OnboardingState state) {
+    /** ①–③: the SACS, the host's public key, then the KEK out and the MAK back. */
+    private void bootstrapMak(Map<String, String> headers, TerminalKeys keys, OnboardingState state) {
         String sacs = required(checked(connection.offlineHandshake(headers).blockingGet()),
                 "Handshake returned no SACS");
         state.saveSacs(sacs);
@@ -145,12 +145,12 @@ public final class OnboardingClient {
                     .blockingGet();
             checked(exchange.getStatusCode(), exchange.getMessage());
             KeyExchangeResponse.Data keyData = exchange.getData();
-            String kbpk = required(keyData != null ? keyData.getMak() : null, "Key exchange returned no KBPK");
+            String mak = required(keyData != null ? keyData.getMak() : null, "Key exchange returned no MAK");
             // TODO : INJECT CLEAR KEK IN SIDE INDEXS0 000000 BECUSE ONLY ZERO ACEEPET CLEAR Value
             keys.writeClearKek(kek);
             //
-            keys.writeKeyBlock(Key.KBPK, kbpk);
-            requireKcv(keys, Key.KBPK, keyData.getMakKcv());
+            keys.writeKeyBlock(Key.MAK, mak);
+            requireKcv(keys, Key.MAK, keyData.getMakKcv());
         } finally {
             Arrays.fill(kek, (byte) 0);
         }

@@ -35,7 +35,7 @@ public final class PaxTerminalKeys implements TerminalKeys {
     private static final int MAX_CHUNK = 1024;
 
     private static final byte INDEX_KEK = 2;
-    private static final byte INDEX_KBPK = 1;
+    private static final byte INDEX_MAK = 1;
     private static final byte INDEX_TDK = 3;
     /** Where PinService makes the PIN block: one constant for both. */
     private static final byte INDEX_TPK = PosDeviceUtils.INDEX_AES_TPK;
@@ -55,7 +55,7 @@ public final class PaxTerminalKeys implements TerminalKeys {
 
     @Override
     public void writeKeyBlock(Key key, String tr31Block) {
-        byte parentIndex = key == Key.KBPK ? INDEX_KEK : INDEX_KBPK;
+        byte parentIndex = key == Key.MAK ? INDEX_KEK : INDEX_MAK;
         byte index = index(key);
         try {
             PedHelper.getPed().writeTR31Key(EPedKeyType.AES_TMK.getPedkeyType(), parentIndex, index,
@@ -115,8 +115,8 @@ public final class PaxTerminalKeys implements TerminalKeys {
         switch (key) {
             case KEK:
                 return INDEX_KEK;
-            case KBPK:
-                return INDEX_KBPK;
+            case MAK:
+                return INDEX_MAK;
             case TDK:
                 return INDEX_TDK;
             case TPK:
@@ -131,7 +131,7 @@ public final class PaxTerminalKeys implements TerminalKeys {
     private static EPedKeyType type(Key key) {
         switch (key) {
             case KEK:
-            case KBPK:
+            case MAK:
                 return EPedKeyType.AES_TMK;
             case TPK:
                 return EPedKeyType.AES_TPK;

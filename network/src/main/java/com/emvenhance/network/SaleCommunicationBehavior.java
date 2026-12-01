@@ -234,7 +234,7 @@ public final class SaleCommunicationBehavior implements CommunicationBehavior {
 
     /**
      * Card acceptance's auto re-onboarding ({@code autoReset} + {@code AutoReOnboardingManager}):
-     * the whole onboarding again — new KBPK, TDK, TPK, service account, token. Runs on the
+     * the whole onboarding again — new MAK, TDK, TPK, service account, token. Runs on the
      * transaction's thread, so the card waits. The new access token, or {@code null} when it
      * failed (the terminal is then not onboarded: later sales are not sent).
      */

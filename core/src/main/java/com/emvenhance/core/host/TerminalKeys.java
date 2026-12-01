@@ -9,10 +9,10 @@ import androidx.annotation.Nullable;
  *
  * <pre>
  * KEK      AES_TMK 2   made by the app, written in the clear (pilot only: stands in for RKI)
- * KBPK     AES_TMK 1   TR-31 under the KEK   — the host calls it "MAK"
- * APP_TDK  AES TDK 5   TR-31 under the KBPK  — encrypts the onboarding request
- * TDK      AES TDK 3   TR-31 under the KBPK  — encrypts every sale / refund / reversal
- * TPK      AES_TPK 4   TR-31 under the KBPK  — the online PIN block (ISO 9564 format 4)
+ * MAK      AES_TMK 1   TR-31 under the KEK   — the old app's injectCipher_MAK (mak, makKcv)
+ * APP_TDK  AES TDK 5   TR-31 under the MAK   — encrypts the onboarding request
+ * TDK      AES TDK 3   TR-31 under the MAK   — encrypts every sale / refund / reversal
+ * TPK      AES_TPK 4   TR-31 under the MAK   — the online PIN block (ISO 9564 format 4)
  * </pre>
  *
  * The network module only sees this interface. A failed write or calculation throws
@@ -20,12 +20,12 @@ import androidx.annotation.Nullable;
  */
 public interface TerminalKeys {
 
-    enum Key { KEK, KBPK, APP_TDK, TDK, TPK }
+    enum Key { KEK, MAK, APP_TDK, TDK, TPK }
 
     /** Writes the clear KEK into its slot (pilot only). */
     void writeClearKek(byte[] kek);
 
-    /** Writes a TR-31 key block under its parent (KBPK under KEK, the rest under KBPK). */
+    /** Writes a TR-31 key block under its parent (MAK under KEK, the rest under MAK). */
     void writeKeyBlock(Key key, String tr31Block);
 
     /** The key's check value as upper-case hex, or {@code null} when the PED can't give one. */
