@@ -129,7 +129,7 @@ public final class OnboardingClient {
         }
         state.saveChallenge(challenge);
         state.savePublicKey(publicKey);
-// TODO :FIRST GENERATAION RANDOM KEK
+// TODO :FIRST GENERATAION RANDOM KEY VALUE
         byte[] kek = new byte[KEK_LENGTH_BYTES];
         new SecureRandom().nextBytes(kek);
 
