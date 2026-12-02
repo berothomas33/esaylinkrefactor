@@ -88,7 +88,7 @@ public final class OnboardingClient {
             String appTdk = checked(connection.onboardingHandshake(headers).blockingGet());
             keys.writeKeyBlock(Key.APP_TDK, required(appTdk, "Handshake returned no APP_TDK"));
 
-            Map<String, String> encryptedHeaders = HostHeaders.buildForEncryptedOnboarding();
+            Map<String, String> encryptedHeaders = HostHeaders.buildForEncryptedOnboarding(sn);
             EncryptedOnboardingRequest identity = new EncryptedOnboardingRequest(
                     PedEnvelopeCrypto.encrypt(Key.APP_TDK, new Gson().toJson(new OnboardingIdentity(
                             HostAppKeys.SYSTEM_APP_KEY, HostAppKeys.AGGREGATOR_APP_KEY, sn))));

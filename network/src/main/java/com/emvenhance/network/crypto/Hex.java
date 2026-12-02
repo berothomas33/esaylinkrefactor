@@ -1,13 +1,14 @@
 package com.emvenhance.network.crypto;
 
-final class Hex {
+/** Upper-case hex, as the old app's Encoding.bytesToHexString. */
+public final class Hex {
 
     private static final char[] DIGITS = "0123456789ABCDEF".toCharArray();
 
     private Hex() {
     }
 
-    static String encode(byte[] bytes) {
+    public static String encode(byte[] bytes) {
         char[] out = new char[bytes.length * 2];
         for (int i = 0; i < bytes.length; i++) {
             int v = bytes[i] & 0xFF;
@@ -17,7 +18,7 @@ final class Hex {
         return new String(out);
     }
 
-    static byte[] decode(String hex) {
+    public static byte[] decode(String hex) {
         int len = hex.length();
         byte[] out = new byte[len / 2];
         for (int i = 0; i < len; i += 2) {
