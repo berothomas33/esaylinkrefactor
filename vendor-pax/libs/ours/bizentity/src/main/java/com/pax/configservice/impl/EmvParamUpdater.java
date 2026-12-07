@@ -27,6 +27,7 @@ import com.pax.configservice.xml.TerminalWideValues;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -66,11 +67,64 @@ public final class EmvParamUpdater {
             return result;
         }
 
+        return applyXmlPair(emvXml, clssXml, result);
+    }
+
+    /**
+     * Reads {@code *.emv} and {@code *.clss} XML files from a local folder (matching EasyLink's
+     * {@code /sdcard/Easylink/param/} update flow) and applies them in a single database batch.
+     */
+    public static EmvParamUpdateResult applyFromFolder(String folderPath) {
+        EmvParamUpdateResult result = new EmvParamUpdateResult();
+        if (folderPath == null || folderPath.trim().isEmpty()) {
+            result.failed("parameter folder path is empty");
+            return result;
+        }
+        File dir = new File(folderPath);
+        if (!dir.exists() || !dir.isDirectory()) {
+            result.failed("parameter folder does not exist: " + folderPath);
+            return result;
+        }
+        File[] files = dir.listFiles();
+        if (files == null || files.length == 0) {
+            result.failed("parameter folder is empty: " + folderPath);
+            return result;
+        }
+        byte[] emvXml = null;
+        byte[] clssXml = null;
+        try {
+            for (File file : files) {
+                if (!file.isFile()) {
+                    continue;
+                }
+                String name = file.getName().toLowerCase();
+                if (name.endsWith(".emv")) {
+                    emvXml = readFile(file);
+                } else if (name.endsWith(".clss")) {
+                    clssXml = readFile(file);
+                }
+            }
+        } catch (IOException e) {
+            LogUtils.e(TAG, "Failed to read EMV param files from " + folderPath, e);
+            result.failed("couldn't read parameter files (" + e.getMessage() + ")");
+            return result;
+        }
+        return applyXmlPair(emvXml, clssXml, result);
+    }
+
+    private static byte[] readFile(File file) throws IOException {
+        try (InputStream in = new FileInputStream(file)) {
+            return readAll(in);
+        }
+    }
+
+    private static EmvParamUpdateResult applyXmlPair(@Nullable byte[] emvXml,
+            @Nullable byte[] clssXml, EmvParamUpdateResult result) {
         saveForDiagnosis(CONTACT_FILE, emvXml);
         saveForDiagnosis(CONTACTLESS_FILE, clssXml);
 
         if (emvXml == null && clssXml == null) {
-            result.failed("the download has neither " + CONTACT_FILE + " nor " + CONTACTLESS_FILE);
+            result.failed("the parameter package has neither " + CONTACT_FILE + " nor " + CONTACTLESS_FILE);
             return result;
         }
         EmvParamService.beginBatch();

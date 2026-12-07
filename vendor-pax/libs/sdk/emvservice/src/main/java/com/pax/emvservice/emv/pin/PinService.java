@@ -66,6 +66,12 @@ public class PinService {
      * @throws PinException PinException
      */
     public byte[] getEncryptedPinData(String panBlock, boolean supportBypass, boolean landscape) throws PinException {
+        return getEncryptedPinData(panBlock, supportBypass, landscape,
+                PosDeviceUtils.INDEX_AES_TPK, true);
+    }
+
+    public byte[] getEncryptedPinData(String panBlock, boolean supportBypass, boolean landscape,
+            byte keyIndex, boolean useAes) throws PinException {
         try {
             IPed ped = PedHelper.getPed();
             String pinLen = "4,5,6,7,8,9,10,11,12";
@@ -80,9 +86,12 @@ public class PinService {
                 ped.setKeyboardLayoutLandscape(landscape);//设置密码键盘横向显示。仅支持EPedType.INTERNAL 类型。
             }
 
-            byte[] pinBlock = ped.getPinBlock(PosDeviceUtils.INDEX_AES_TPK, pinLen,
-                    panBlock.getBytes(), PIN_BLOCK_MODE_ISO9564_4_AES, PIN_TIMEOUT_MS);
-            LogUtils.i(TAG, "ISO 9564 format 4 (AES) PIN block, "
+            byte mode = useAes ? PIN_BLOCK_MODE_ISO9564_4_AES
+                    : EPinBlockMode.ISO9564_0.getPinBlockMode();
+            byte[] pinBlock = ped.getPinBlock(keyIndex, pinLen,
+                    panBlock.getBytes(), mode, PIN_TIMEOUT_MS);
+            LogUtils.i(TAG, (useAes ? "ISO 9564 format 4 (AES)" : "ISO 9564 format 0 (3DES)")
+                    + " PIN block (slot " + (keyIndex & 0xFF) + "), "
                     + (pinBlock == null ? 0 : pinBlock.length) + " bytes");
             return pinBlock;
 

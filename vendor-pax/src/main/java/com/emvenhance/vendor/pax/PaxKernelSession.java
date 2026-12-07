@@ -53,6 +53,9 @@ final class PaxKernelSession {
     /** Mastercard Single Tap: the PIN was asked for once in this attempt — never a second time. */
     boolean singleTapPinEntered;
 
+    /** True when this attempt is a magstripe fallback after a chip read failure. */
+    boolean fallbackAttempt;
+
     static final class PinRequest {
         final boolean online;
         final boolean supportPinBypass;

@@ -113,6 +113,32 @@ final class PaxEmvParams implements EmvParams {
     }
 
     @Override
+    public Single<String> applyFromFolder(String folderPath) {
+        return Single.fromCallable(() -> {
+            refuseWhileBusy();
+            com.pax.configservice.impl.EmvParamUpdateResult result =
+                    EmvParamUpdater.applyFromFolder(folderPath);
+            if (result.hasError()) {
+                throw new IllegalStateException(result.summarize());
+            }
+            return result.summarize();
+        });
+    }
+
+    @Override
+    public Single<String> applyFromZip(byte[] zipBytes) {
+        return Single.fromCallable(() -> {
+            refuseWhileBusy();
+            com.pax.configservice.impl.EmvParamUpdateResult result =
+                    EmvParamUpdater.applyFromZip(zipBytes);
+            if (result.hasError()) {
+                throw new IllegalStateException(result.summarize());
+            }
+            return result.summarize();
+        });
+    }
+
+    @Override
     public void seedDefaults() {
         refuseWhileBusy();
         new ConfigInit().init();

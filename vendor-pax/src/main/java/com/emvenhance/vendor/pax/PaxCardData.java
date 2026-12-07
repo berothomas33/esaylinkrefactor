@@ -16,6 +16,37 @@ final class PaxCardData {
         return sep > 0 ? track2.substring(0, sep) : track2;
     }
 
+    @Nullable
+    static String expDateFromTrack2(@Nullable String track2) {
+        if (track2 == null || track2.isEmpty()) {
+            return null;
+        }
+        int sep = track2.indexOf('=');
+        if (sep <= 0) {
+            sep = track2.indexOf('D');
+        }
+        if (sep > 0 && track2.length() >= sep + 5) {
+            return track2.substring(sep + 1, sep + 5);
+        }
+        return null;
+    }
+
+    @Nullable
+    static String cardholderFromTrack1(@Nullable String track1) {
+        if (track1 == null || track1.isEmpty()) {
+            return null;
+        }
+        int first = track1.indexOf('^');
+        if (first < 0) {
+            return null;
+        }
+        int second = track1.indexOf('^', first + 1);
+        if (second <= first + 1) {
+            return null;
+        }
+        return track1.substring(first + 1, second).trim();
+    }
+
     static String panFromTag(@Nullable byte[] pan5A) {
         String pan = ConvertUtils.bcd2Str(pan5A);
         int indexF = pan.indexOf('F');

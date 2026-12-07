@@ -1,5 +1,6 @@
 package com.emvenhance.vendor.pax;
 
+import androidx.annotation.Nullable;
 import com.emvenhance.emvflow.device.EmvDeviceImpl;
 import com.emvenhance.settings.PinBypassSettings;
 import com.emvenhance.vendor.pax.PaxKernelSession.PinRequest;
@@ -11,6 +12,7 @@ import com.pax.dal.exceptions.PedDevException;
 import com.pax.emvbase.constant.EmvConstant;
 import com.pax.emvservice.emv.pin.PinService;
 import com.pax.emvservice.export.exceptions.PinException;
+import com.pax.poslib.utils.PosDeviceUtils;
 import java.util.function.Supplier;
 
 final class PaxPinEntry {
@@ -34,6 +36,11 @@ final class PaxPinEntry {
     }
 
     int enter(PinRequest request, PaxKernelSession tx, Supplier<String> pan) {
+        return enter(request, tx, pan, null, true);
+    }
+
+    int enter(PinRequest request, PaxKernelSession tx, Supplier<String> pan,
+            @Nullable Byte pinKeyIndex, boolean useAesPinBlock) {
         boolean isOnlinePin = request.online;
         boolean supportPINByPass = request.supportPinBypass;
         int leftTimes = request.leftTimes;
@@ -63,8 +70,9 @@ final class PaxPinEntry {
             IPed ped = PedHelper.getPed();
             ped.setIntervalTime(1, 1);
             String cardPan = pan.get();
+            byte slot = pinKeyIndex != null ? pinKeyIndex : PosDeviceUtils.INDEX_AES_TPK;
             byte[] pinBlock = pinService.getEncryptedPinData(cardPan != null ? cardPan : "",
-                    bypassAllowed, false);
+                    bypassAllowed, false, slot, useAesPinBlock);
             if (pinBlock == null || pinBlock.length == 0) {
                 clearOnlinePin(tx);
                 return bypassAllowed ? EmvConstant.ContactCallbackStatus.NO_PASSWORD
