@@ -130,6 +130,10 @@ android {
     lint {
         abortOnError false
     }
+
+    testOptions {
+        unitTests.returnDefaultValues = true
+    }
 }
 
 dependencies {
@@ -151,4 +155,6 @@ dependencies {
 
     implementation "io.reactivex.rxjava3:rxjava:$rootProject.rxjava3"
     implementation "io.reactivex.rxjava3:rxandroid:$rootProject.rxandroid3"
+
+    testImplementation "junit:junit:$rootProject.junit"
 }
