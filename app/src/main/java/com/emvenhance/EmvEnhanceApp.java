@@ -1,6 +1,7 @@
 package com.emvenhance;
 
 import android.util.Log;
+import com.emvenhance.core.cardholder.PinPadLayout;
 import com.emvenhance.core.terminal.PosTerminal;
 import com.emvenhance.network.env.EnvironmentProvider;
 import com.emvenhance.vendor.TerminalFactory;
@@ -18,6 +19,7 @@ public class EmvEnhanceApp extends VendorApplication {
 
         Log.i(TAG, "vendor=" + BuildConfig.VENDOR + " baseUrl=" + BuildConfig.baseUrl);
         EnvironmentProvider.setBaseUrl(BuildConfig.baseUrl);
+        PinPadLayout.use(R.layout.general_input_dialog);
         terminal = TerminalFactory.create(this);
     }
 

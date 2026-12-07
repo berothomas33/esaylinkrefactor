@@ -1,0 +1,382 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  PIN / input screen, as the PAX A8900 screenshot: green bar, amount, a prompt box,
+  a 3 x 4 key grid (1-9, C, 0, delete) and a full-width Proceed button.
+
+  Every height that matters is a ConstraintLayout constraint, not a fixed dp, so the same
+  file fits short and tall screens:
+    - the key grid takes 45% of the screen height, its 4 rows split it equally (chains);
+    - the Proceed button takes 8% (never under 48dp);
+    - the prompt box fills what is left between the amount and the keys (at most 120dp),
+      so on a short screen it shrinks first.
+
+  Lives in app; vendor-pax inflates it through core's PinPadLayout (EmvEnhanceApp hands it over).
+  The android:tag on each key card is its PED key value; CustomPinPadLayout.parse reads the
+  tags (digits "0"-"9", CLEAR, BACKSPACE, ENTER, CANCEL). The view ids of the old dialog
+  (key_0 .. key_9, key_delete, key_remove, dialog_action, dialogClose, dialog_header,
+  dialog_title, dialog_description, dialogContainer, dialog_keyboard) are kept for its code.
+-->
+<androidx.constraintlayout.widget.ConstraintLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/pin_screen_background">
+
+    <!-- Top bar: back arrow + title -->
+    <androidx.constraintlayout.widget.ConstraintLayout
+        android:id="@+id/frameLayout3"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:background="@color/pin_primary"
+        android:minHeight="56dp"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toTopOf="parent">
+
+        <ImageView
+            android:id="@+id/dialogClose"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:layout_marginStart="8dp"
+            android:contentDescription="Back"
+            android:padding="12dp"
+            android:scaleType="centerInside"
+            android:src="@drawable/ic_pin_back"
+            android:tag="CANCEL"
+            app:layout_constraintBottom_toBottomOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toTopOf="parent"
+            app:tint="@color/pin_on_primary" />
+
+        <TextView
+            android:id="@+id/dialog_header"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/pin_screen_title"
+            android:textColor="@color/pin_on_primary"
+            android:textSize="20sp"
+            android:textStyle="bold"
+            app:layout_constraintBottom_toBottomOf="parent"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toTopOf="parent"
+            tools:text="Enter PIN" />
+    </androidx.constraintlayout.widget.ConstraintLayout>
+
+    <!-- "Base Amount" -->
+    <TextView
+        android:id="@+id/dialog_title"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="16dp"
+        android:gravity="center"
+        android:text="@string/pin_amount_label"
+        android:textColor="@color/pin_secondary_text"
+        android:textSize="18sp"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toBottomOf="@+id/frameLayout3"
+        tools:text="Base Amount" />
+
+    <!-- "100.00" -->
+    <TextView
+        android:id="@+id/dialog_description"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="2dp"
+        android:gravity="center"
+        android:textColor="@color/pin_key_text"
+        android:textSize="20sp"
+        android:textStyle="bold"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toBottomOf="@+id/dialog_title"
+        tools:text="100.00" />
+
+    <!-- Prompt box: "Please Enter Online PIN", then the PIN dots (dialogContainer, filled at run time).
+         0dp height between the amount and the keys: it gives way first on a short screen. -->
+    <androidx.cardview.widget.CardView
+        android:id="@+id/pin_box"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:layout_marginHorizontal="24dp"
+        android:layout_marginVertical="12dp"
+        app:cardBackgroundColor="@color/pin_box_background"
+        app:cardCornerRadius="8dp"
+        app:cardElevation="0dp"
+        app:layout_constraintBottom_toTopOf="@+id/dialog_keyboard"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintHeight_max="120dp"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toBottomOf="@+id/dialog_description"
+        app:layout_constraintVertical_bias="0.3">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:gravity="center"
+            android:orientation="vertical"
+            android:padding="8dp">
+
+            <TextView
+                android:id="@+id/pin_prompt"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:gravity="center"
+                android:textColor="@color/pin_secondary_text"
+                android:textSize="18sp"
+                tools:text="Please Enter Online PIN" />
+
+            <FrameLayout
+                android:id="@+id/dialogContainer"
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1"
+                android:layoutDirection="ltr" />
+        </LinearLayout>
+    </androidx.cardview.widget.CardView>
+
+    <!-- Key grid: 45% of the screen height, 4 equal rows x 3 equal columns -->
+    <androidx.constraintlayout.widget.ConstraintLayout
+        android:id="@+id/dialog_keyboard"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:layout_marginHorizontal="8dp"
+        android:layout_marginBottom="12dp"
+        android:layoutDirection="ltr"
+        app:layout_constraintBottom_toTopOf="@+id/card_dialog_action"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintHeight_percent="0.45"
+        app:layout_constraintStart_toStartOf="parent">
+
+        <androidx.cardview.widget.CardView
+            android:id="@+id/card_key_1"
+            style="@style/PinKeyCard"
+            android:tag="1"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintEnd_toStartOf="@+id/card_key_2"
+            app:layout_constraintTop_toTopOf="parent"
+            app:layout_constraintBottom_toTopOf="@+id/card_key_4">
+
+            <TextView
+                android:id="@+id/key_1"
+                style="@style/PinKeyText"
+                android:text="1" />
+        </androidx.cardview.widget.CardView>
+
+        <androidx.cardview.widget.CardView
+            android:id="@+id/card_key_2"
+            style="@style/PinKeyCard"
+            android:tag="2"
+            app:layout_constraintStart_toEndOf="@+id/card_key_1"
+            app:layout_constraintEnd_toStartOf="@+id/card_key_3"
+            app:layout_constraintTop_toTopOf="parent"
+            app:layout_constraintBottom_toTopOf="@+id/card_key_5">
+
+            <TextView
+                android:id="@+id/key_2"
+                style="@style/PinKeyText"
+                android:text="2" />
+        </androidx.cardview.widget.CardView>
+
+        <androidx.cardview.widget.CardView
+            android:id="@+id/card_key_3"
+            style="@style/PinKeyCard"
+            android:tag="3"
+            app:layout_constraintStart_toEndOf="@+id/card_key_2"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintTop_toTopOf="parent"
+            app:layout_constraintBottom_toTopOf="@+id/card_key_6">
+
+            <TextView
+                android:id="@+id/key_3"
+                style="@style/PinKeyText"
+                android:text="3" />
+        </androidx.cardview.widget.CardView>
+
+        <androidx.cardview.widget.CardView
+            android:id="@+id/card_key_4"
+            style="@style/PinKeyCard"
+            android:tag="4"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintEnd_toStartOf="@+id/card_key_5"
+            app:layout_constraintTop_toBottomOf="@+id/card_key_1"
+            app:layout_constraintBottom_toTopOf="@+id/card_key_7">
+
+            <TextView
+                android:id="@+id/key_4"
+                style="@style/PinKeyText"
+                android:text="4" />
+        </androidx.cardview.widget.CardView>
+
+        <androidx.cardview.widget.CardView
+            android:id="@+id/card_key_5"
+            style="@style/PinKeyCard"
+            android:tag="5"
+            app:layout_constraintStart_toEndOf="@+id/card_key_4"
+            app:layout_constraintEnd_toStartOf="@+id/card_key_6"
+            app:layout_constraintTop_toBottomOf="@+id/card_key_2"
+            app:layout_constraintBottom_toTopOf="@+id/card_key_8">
+
+            <TextView
+                android:id="@+id/key_5"
+                style="@style/PinKeyText"
+                android:text="5" />
+        </androidx.cardview.widget.CardView>
+
+        <androidx.cardview.widget.CardView
+            android:id="@+id/card_key_6"
+            style="@style/PinKeyCard"
+            android:tag="6"
+            app:layout_constraintStart_toEndOf="@+id/card_key_5"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintTop_toBottomOf="@+id/card_key_3"
+            app:layout_constraintBottom_toTopOf="@+id/card_key_9">
+
+            <TextView
+                android:id="@+id/key_6"
+                style="@style/PinKeyText"
+                android:text="6" />
+        </androidx.cardview.widget.CardView>
+
+        <androidx.cardview.widget.CardView
+            android:id="@+id/card_key_7"
+            style="@style/PinKeyCard"
+            android:tag="7"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintEnd_toStartOf="@+id/card_key_8"
+            app:layout_constraintTop_toBottomOf="@+id/card_key_4"
+            app:layout_constraintBottom_toTopOf="@+id/card_key_remove">
+
+            <TextView
+                android:id="@+id/key_7"
+                style="@style/PinKeyText"
+                android:text="7" />
+        </androidx.cardview.widget.CardView>
+
+        <androidx.cardview.widget.CardView
+            android:id="@+id/card_key_8"
+            style="@style/PinKeyCard"
+            android:tag="8"
+            app:layout_constraintStart_toEndOf="@+id/card_key_7"
+            app:layout_constraintEnd_toStartOf="@+id/card_key_9"
+            app:layout_constraintTop_toBottomOf="@+id/card_key_5"
+            app:layout_constraintBottom_toTopOf="@+id/card_key_0">
+
+            <TextView
+                android:id="@+id/key_8"
+                style="@style/PinKeyText"
+                android:text="8" />
+        </androidx.cardview.widget.CardView>
+
+        <androidx.cardview.widget.CardView
+            android:id="@+id/card_key_9"
+            style="@style/PinKeyCard"
+            android:tag="9"
+            app:layout_constraintStart_toEndOf="@+id/card_key_8"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintTop_toBottomOf="@+id/card_key_6"
+            app:layout_constraintBottom_toTopOf="@+id/card_key_delete">
+
+            <TextView
+                android:id="@+id/key_9"
+                style="@style/PinKeyText"
+                android:text="9" />
+        </androidx.cardview.widget.CardView>
+
+        <androidx.cardview.widget.CardView
+            android:id="@+id/card_key_remove"
+            style="@style/PinKeyCard"
+            android:tag="CLEAR"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintEnd_toStartOf="@+id/card_key_0"
+            app:layout_constraintTop_toBottomOf="@+id/card_key_7"
+            app:layout_constraintBottom_toBottomOf="parent">
+
+            <TextView
+                android:id="@+id/key_remove"
+                style="@style/PinKeyText"
+                android:text="C" />
+        </androidx.cardview.widget.CardView>
+
+        <androidx.cardview.widget.CardView
+            android:id="@+id/card_key_0"
+            style="@style/PinKeyCard"
+            android:tag="0"
+            app:layout_constraintStart_toEndOf="@+id/card_key_remove"
+            app:layout_constraintEnd_toStartOf="@+id/card_key_delete"
+            app:layout_constraintTop_toBottomOf="@+id/card_key_8"
+            app:layout_constraintBottom_toBottomOf="parent">
+
+            <TextView
+                android:id="@+id/key_0"
+                style="@style/PinKeyText"
+                android:text="0" />
+        </androidx.cardview.widget.CardView>
+
+        <androidx.cardview.widget.CardView
+            android:id="@+id/card_key_delete"
+            style="@style/PinKeyCard"
+            android:tag="BACKSPACE"
+            app:layout_constraintStart_toEndOf="@+id/card_key_0"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintTop_toBottomOf="@+id/card_key_9"
+            app:layout_constraintBottom_toBottomOf="parent">
+
+            <ImageView
+                android:id="@+id/key_delete"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:layout_gravity="center"
+                android:contentDescription="Delete"
+                android:padding="14dp"
+                android:scaleType="centerInside"
+                android:src="@drawable/ic_pin_delete"
+                app:tint="@color/pin_key_text" />
+        </androidx.cardview.widget.CardView>
+
+        <!-- The old dialog's 00 / 000 keys: not on the PIN screen, kept gone so its code still finds them -->
+        <TextView
+            android:id="@+id/key_00"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:visibility="gone" />
+
+        <TextView
+            android:id="@+id/key_000"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:visibility="gone" />
+    </androidx.constraintlayout.widget.ConstraintLayout>
+
+    <!-- Proceed: full width, 8% of the screen height, never under 48dp -->
+    <androidx.cardview.widget.CardView
+        android:id="@+id/card_dialog_action"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:layout_marginHorizontal="20dp"
+        android:layout_marginBottom="20dp"
+        android:tag="ENTER"
+        app:cardBackgroundColor="@color/pin_primary"
+        app:cardCornerRadius="28dp"
+        app:cardElevation="2dp"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintHeight_min="48dp"
+        app:layout_constraintHeight_percent="0.08"
+        app:layout_constraintStart_toStartOf="parent">
+
+        <TextView
+            android:id="@+id/dialog_action"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:gravity="center"
+            android:text="@string/pin_proceed"
+            android:textColor="@color/pin_on_primary"
+            android:textSize="20sp"
+            android:textStyle="bold"
+            tools:text="Proceed" />
+    </androidx.cardview.widget.CardView>
+
+</androidx.constraintlayout.widget.ConstraintLayout>

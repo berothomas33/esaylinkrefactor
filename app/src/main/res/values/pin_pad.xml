@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The custom PIN pad (layout/general_input_dialog.xml). Colours picked from the A8900 screenshot. -->
+    <color name="pin_primary">#1FAA8B</color>
+    <color name="pin_on_primary">#FFFFFF</color>
+    <color name="pin_screen_background">#F4F5F5</color>
+    <color name="pin_box_background">#ECEEEE</color>
+    <color name="pin_key_background">#FBFBFB</color>
+    <color name="pin_key_text">#222222</color>
+    <color name="pin_secondary_text">#4F5B66</color>
+
+    <string name="pin_screen_title">Enter PIN</string>
+    <string name="pin_amount_label">Base Amount</string>
+    <string name="pin_proceed">Proceed</string>
+
+    <!-- One key: an equal cell of the grid (0dp + the chains), light card with a soft shadow -->
+    <style name="PinKeyCard">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_height">0dp</item>
+        <item name="android:layout_margin">4dp</item>
+        <item name="cardBackgroundColor">@color/pin_key_background</item>
+        <item name="cardCornerRadius">6dp</item>
+        <item name="cardElevation">3dp</item>
+    </style>
+
+    <style name="PinKeyText">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">match_parent</item>
+        <item name="android:gravity">center</item>
+        <item name="android:textColor">@color/pin_key_text</item>
+        <item name="android:textSize">26sp</item>
+    </style>
+</resources>
