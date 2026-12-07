@@ -56,7 +56,13 @@ try {
         }
         $StoreFile = $Props["storeFile"]
         if (-not [System.IO.Path]::IsPathRooted($StoreFile)) {
-            $StoreFile = Join-Path (Split-Path -Parent $KeystoreProperties) $StoreFile
+            $PropsDir = Split-Path -Parent $KeystoreProperties
+            $Candidate = Join-Path $PropsDir $StoreFile
+            if (Test-Path $Candidate) {
+                $StoreFile = $Candidate
+            } else {
+                $StoreFile = Join-Path (Join-Path $PropsDir "app") $StoreFile
+            }
         }
         $ApkSigner = Get-ChildItem "$env:LOCALAPPDATA\Android\Sdk\build-tools" -Recurse -Filter "apksigner.bat" -ErrorAction SilentlyContinue |
             Sort-Object FullName -Descending | Select-Object -First 1 -ExpandProperty FullName
