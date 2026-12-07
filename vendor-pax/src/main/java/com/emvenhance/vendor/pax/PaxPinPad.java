@@ -4,10 +4,12 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.app.Dialog;
 import android.os.ConditionVariable;
+import android.os.SystemClock;
 import android.view.Gravity;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.ViewTreeObserver;
 import android.widget.TextView;
 import androidx.annotation.Nullable;
 import com.emvenhance.core.cardholder.AbstractPinPadBehavior;
@@ -21,6 +23,7 @@ import com.pax.commonlib.utils.LogUtils;
 import com.pax.dal.exceptions.PedDevException;
 import com.pax.emvservice.export.pin.PinInputCallback;
 import java.util.LinkedHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 final class PaxPinPad extends AbstractPinPadBehavior
         implements IPinTask.PinCallback, PinInputCallback.NormalCallback {
@@ -52,13 +55,24 @@ final class PaxPinPad extends AbstractPinPadBehavior
         showAndWait();
     }
 
+    /**
+     * Blocks the kernel's thread — so nothing calls the PED (getPinBlock / verifyPlainPin) —
+     * until the pad is fully drawn and, with the custom layout, its keys are with the PED. On a
+     * timeout the custom hand-off is abandoned: a late setKeyBoardLayout must not race the PIN
+     * entry the kernel starts next; the pad falls back to the PED's own keyboard.
+     */
     private void showAndWait() {
         ConditionVariable cv = new ConditionVariable();
         BaseApplication.getAppContext().runOnUiThread(() -> show(cv::open));
         if (!cv.block(SHOW_TIMEOUT_MS)) {
-            LogUtils.w(TAG, "PIN pad not shown within " + SHOW_TIMEOUT_MS + " ms");
+            abandoned.set(true);
+            LogUtils.w(TAG, "PIN pad not ready within " + SHOW_TIMEOUT_MS
+                    + " ms — custom keys abandoned, the PED's own keyboard");
         }
     }
+
+    /** Set when the kernel stopped waiting: the custom keys are no longer handed to the PED. */
+    private final AtomicBoolean abandoned = new AtomicBoolean();
 
     private static final long SHOW_TIMEOUT_MS = 5_000L;
 
@@ -115,20 +129,73 @@ final class PaxPinPad extends AbstractPinPadBehavior
             return false;
         }
         dialog = custom;
-        pad.post(() -> {
-            try {
-                LinkedHashMap<View, String> keys = CustomPinPadLayout.parse(pad);
-                byte[] answer = PedHelper.getPed().setKeyBoardLayout(false, keys);
-                LogUtils.i(TAG, "custom PIN pad: " + keys.size() + " keys handed to the PED, it answered "
-                        + (answer == null ? 0 : answer.length) + " bytes");
-            } catch (PedDevException | RuntimeException e) {
-                LogUtils.e(TAG, "custom PIN pad refused — the PED's own keyboard instead", e);
-                custom.dismiss();
-                showSimple(activity);
-            }
-            ready.run();
-        });
+        long shownAt = SystemClock.elapsedRealtime();
+        whenFullyDrawn(pad, () -> handKeysToPed(activity, custom, pad, ready, shownAt));
         return true;
+    }
+
+    /**
+     * UI thread, once the pad is fully drawn: its keys to the PED, then the kernel may go on.
+     * Falls back to the simple pad (the PED's own keyboard) on any failure, or when the kernel
+     * already stopped waiting.
+     */
+    private void handKeysToPed(Activity activity, Dialog custom, View pad, Runnable ready, long shownAt) {
+        if (dialog != custom) {
+            return;     // dismissed (PIN entry over) before it was drawn: nothing to hand over
+        }
+        if (abandoned.get()) {
+            LogUtils.w(TAG, "custom PIN pad drawn after the kernel stopped waiting — not handed to the PED");
+            custom.dismiss();
+            showSimple(activity);
+            return;
+        }
+        try {
+            LinkedHashMap<View, String> keys = CustomPinPadLayout.parse(pad);
+            byte[] answer = PedHelper.getPed().setKeyBoardLayout(false, keys);
+            LogUtils.i(TAG, "custom PIN pad drawn in " + (SystemClock.elapsedRealtime() - shownAt)
+                    + " ms; " + keys.size() + " keys handed to the PED, it answered "
+                    + (answer == null ? 0 : answer.length) + " bytes");
+        } catch (PedDevException | RuntimeException e) {
+            LogUtils.e(TAG, "custom PIN pad refused — the PED's own keyboard instead", e);
+            custom.dismiss();
+            showSimple(activity);
+        }
+        ready.run();
+    }
+
+    /**
+     * Runs {@code action} once {@code root} is laid out with a size AND has drawn a frame:
+     * OnGlobalLayoutListener (sizes and positions final) → OnDrawListener (the frame is being
+     * drawn) → post (after that frame). The draw listener is removed in the post: removing it
+     * inside onDraw is not allowed.
+     */
+    private static void whenFullyDrawn(View root, Runnable action) {
+        root.getViewTreeObserver().addOnGlobalLayoutListener(new ViewTreeObserver.OnGlobalLayoutListener() {
+            @Override
+            public void onGlobalLayout() {
+                if (root.getWidth() == 0 || root.getHeight() == 0) {
+                    return;
+                }
+                root.getViewTreeObserver().removeOnGlobalLayoutListener(this);
+                root.getViewTreeObserver().addOnDrawListener(new ViewTreeObserver.OnDrawListener() {
+                    private boolean drawn;
+
+                    @Override
+                    public void onDraw() {
+                        if (drawn) {
+                            return;
+                        }
+                        drawn = true;
+                        ViewTreeObserver.OnDrawListener self = this;
+                        root.post(() -> {
+                            root.getViewTreeObserver().removeOnDrawListener(self);
+                            action.run();
+                        });
+                    }
+                });
+                root.invalidate();
+            }
+        });
     }
 
     /** The prompt, the dots in dialogContainer; the amount lines are hidden (no amount here yet). */
