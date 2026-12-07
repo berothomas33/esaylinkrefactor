@@ -8,6 +8,12 @@
          than a missing manifest permission. -->
     <uses-permission android:name="android.permission.INTERNET" />
 
+    <!-- Signature-level permission restricting AIDL service binding to apps signed with the
+         same certificate (e.g. momkn_card_acceptance). -->
+    <permission
+        android:name="com.emvenhance.sdk.permission.USE_EMV_TERMINAL_SERVICE"
+        android:protectionLevel="signature" />
+
     <application
         android:name=".EmvEnhanceApp"
         android:allowBackup="true"
@@ -35,5 +41,18 @@
         <activity
             android:name=".ui.CountryListActivity"
             android:exported="false" />
+        <activity
+            android:name=".aidl.AidlTransactionActivity"
+            android:exported="false"
+            android:launchMode="singleTop" />
+
+        <service
+            android:name=".aidl.EmvTerminalService"
+            android:exported="true"
+            android:permission="com.emvenhance.sdk.permission.USE_EMV_TERMINAL_SERVICE">
+            <intent-filter>
+                <action android:name="com.emvenhance.sdk.ACTION_EMV_TERMINAL_SERVICE" />
+            </intent-filter>
+        </service>
     </application>
 </manifest>

@@ -1,0 +1,241 @@
+package com.emvenhance.aidl;
+
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+import com.emvenhance.core.host.AuthResult;
+import com.emvenhance.core.host.CommunicationBehavior;
+import com.emvenhance.core.transaction.TransactionConfig;
+import com.emvenhance.core.transaction.TransactionStep;
+import com.emvenhance.core.transaction.TransactionStepEvent;
+import com.emvenhance.sdk.dto.BaseResponse;
+import com.emvenhance.sdk.dto.CompleteTransRequest;
+import com.emvenhance.sdk.dto.TransResponse;
+import com.emvenhance.sdk.model.CardType;
+import com.emvenhance.sdk.model.EmvTransResult;
+import com.emvenhance.sdk.model.ResultCode;
+import io.reactivex.rxjava3.core.Single;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
+
+/**
+ * Bridges a single AIDL transaction between {@link com.emvenhance.core.terminal.PosTerminal} and
+ * an external acquiring host (Model B — {@code momkn_card_acceptance}):
+ *
+ * <ul>
+ *   <li><b>Chip ({@code INSERT}):</b> delivers {@code startTransaction}'s {@link TransResponse}
+ *       at {@code ONLINE_AUTHORIZATION} and pauses until {@link #complete} provides the host's
+ *       {@link CompleteTransRequest} (2nd GAC + issuer scripts), or until timeout / cancel.</li>
+ *   <li><b>Contactless ({@code CLSS}) / Magstripe ({@code MAG}) / Single Tap PIN:</b> delivers
+ *       {@code startTransaction}'s {@link TransResponse} and returns an immediate no-2nd-tap
+ *       completion so the terminal releases right away without waiting for {@code completeTransaction}.</li>
+ * </ul>
+ */
+public final class ExternalHostSession implements CommunicationBehavior {
+
+    public static final long DEFAULT_COMPLETE_TIMEOUT_MS = 85_000L;
+
+    public interface Callbacks {
+        void onStep(@NonNull String step, @Nullable String message);
+
+        void onStartSuccess(@NonNull TransResponse response);
+
+        void onStartFailure(@NonNull BaseResponse error);
+
+        void onUiDismiss();
+    }
+
+    public interface CompleteCallbacks {
+        void onCompleteSuccess(@NonNull TransResponse response);
+
+        void onCompleteFailure(@NonNull BaseResponse error);
+    }
+
+    private final Callbacks callbacks;
+    private final long completeTimeoutMs;
+
+    private final AtomicBoolean startDelivered = new AtomicBoolean(false);
+    private final AtomicBoolean completeDelivered = new AtomicBoolean(false);
+    private final AtomicBoolean waitingForCompletion = new AtomicBoolean(false);
+    private final CountDownLatch completionLatch = new CountDownLatch(1);
+    private final AtomicReference<AuthResult> completionAnswer = new AtomicReference<>();
+    private final AtomicReference<CompleteCallbacks> completeCallbacks = new AtomicReference<>();
+    private final AtomicReference<TransResponse> lastStartResponse = new AtomicReference<>();
+
+    private volatile boolean approvedByTerminal;
+    @Nullable
+    private volatile String declineReason;
+
+    public ExternalHostSession(@NonNull Callbacks callbacks) {
+        this(callbacks, DEFAULT_COMPLETE_TIMEOUT_MS);
+    }
+
+    public ExternalHostSession(@NonNull Callbacks callbacks, long completeTimeoutMs) {
+        this.callbacks = callbacks;
+        this.completeTimeoutMs = completeTimeoutMs;
+    }
+
+    @Override
+    public Single<AuthResult> connectToHost(TransactionConfig config) {
+        return Single.fromCallable(() -> {
+            TransResponse response = AidlMapper.toTransResponse(config);
+            lastStartResponse.set(response);
+            boolean chipNeedsSecondGac = response.getCardType() == CardType.INSERT;
+
+            if (chipNeedsSecondGac) {
+                waitingForCompletion.set(true);
+            }
+
+            deliverStartSuccess(response);
+
+            if (!chipNeedsSecondGac) {
+                // Contactless / magstripe / Single Tap PIN: acceptance app never calls
+                // completeTransaction(), so release the terminal immediately with no 2nd tap.
+                return AuthResult.approved("", "00", null, null);
+            }
+
+            try {
+                boolean answered = completionLatch.await(completeTimeoutMs, TimeUnit.MILLISECONDS);
+                waitingForCompletion.set(false);
+                if (!answered) {
+                    return AuthResult.failed("Timed out waiting for completeTransaction");
+                }
+                AuthResult answer = completionAnswer.get();
+                return answer != null ? answer
+                        : AuthResult.failed("No completion response provided");
+            } catch (InterruptedException e) {
+                waitingForCompletion.set(false);
+                Thread.currentThread().interrupt();
+                return AuthResult.failed("Interrupted while waiting for completeTransaction");
+            }
+        });
+    }
+
+    public boolean isWaitingForCompletion() {
+        return waitingForCompletion.get();
+    }
+
+    /**
+     * Supplies the host response to a paused chip transaction. Returns {@code false} if this
+     * session is not currently waiting for completion.
+     */
+    public boolean complete(@NonNull CompleteTransRequest request,
+            @NonNull CompleteCallbacks completeCb) {
+        if (!waitingForCompletion.compareAndSet(true, false)) {
+            return false;
+        }
+        completeCallbacks.set(completeCb);
+        completionAnswer.set(AidlMapper.toAuthResult(request));
+        completionLatch.countDown();
+        return true;
+    }
+
+    /** Unblocks any waiting chip session cleanly on cancellation or client crash. */
+    public void cancelPendingCompletion(@NonNull String reason) {
+        if (waitingForCompletion.compareAndSet(true, false)) {
+            completionAnswer.compareAndSet(null, AuthResult.declined("17", reason));
+            completionLatch.countDown();
+        }
+    }
+
+    /** Called for each {@link TransactionStepEvent} emitted by {@code PosTerminal.Transaction}. */
+    public void onTransactionStep(@NonNull TransactionStepEvent event) {
+        TransactionStep step = event.getStep();
+        if (!startDelivered.get()) {
+            callbacks.onStep(step.name(), event.getMessage());
+        }
+        if (step == TransactionStep.APPROVED) {
+            approvedByTerminal = true;
+        } else if (step == TransactionStep.DECLINED) {
+            approvedByTerminal = false;
+            declineReason = extractError(event, "Declined");
+        } else if (step == TransactionStep.FAILED) {
+            declineReason = extractError(event, "Transaction failed");
+        } else if (step.isEnd()) {
+            onTransactionEnded(event);
+        }
+    }
+
+    private void onTransactionEnded(TransactionStepEvent endEvent) {
+        callbacks.onUiDismiss();
+        TransactionStep step = endEvent.getStep();
+        String message = extractError(endEvent, step.getLabel());
+
+        if (!startDelivered.get()) {
+            String code = step == TransactionStep.CANCELLED
+                    ? ResultCode.CANCELLED : ResultCode.TRANSACTION_FAILED;
+            deliverStartFailure(BaseResponse.failure(code,
+                    declineReason != null ? declineReason : message));
+            return;
+        }
+
+        CompleteCallbacks cb = completeCallbacks.get();
+        if (cb == null || !completeDelivered.compareAndSet(false, true)) {
+            return;
+        }
+
+        if (step == TransactionStep.COMPLETED && approvedByTerminal) {
+            TransResponse done = copyForCompletion(ResultCode.SUCCESS, "Success",
+                    EmvTransResult.ONLINE_APPROVED);
+            cb.onCompleteSuccess(done);
+        } else if (step == TransactionStep.COMPLETED) {
+            TransResponse declined = copyForCompletion(ResultCode.TRANSACTION_FAILED,
+                    declineReason != null ? declineReason : "Declined by card",
+                    EmvTransResult.ONLINE_DENIED);
+            cb.onCompleteSuccess(declined);
+        } else {
+            String code = step == TransactionStep.CANCELLED
+                    ? ResultCode.CANCELLED : ResultCode.TRANSACTION_FAILED;
+            cb.onCompleteFailure(BaseResponse.failure(code,
+                    declineReason != null ? declineReason : message));
+        }
+    }
+
+    private TransResponse copyForCompletion(String code, String message, EmvTransResult outcome) {
+        TransResponse base = lastStartResponse.get();
+        TransResponse out = new TransResponse();
+        if (base != null) {
+            out.setCardData(base.getCardData());
+            out.setPan(base.getPan());
+            out.setMaskedPan(base.getMaskedPan());
+            out.setCardType(base.getCardType());
+            out.setAid(base.getAid());
+            out.setTvr(base.getTvr());
+            out.setTsi(base.getTsi());
+            out.setAtc(base.getAtc());
+            out.setArqc(base.getArqc());
+            out.setTc(base.getTc());
+            out.setIssuerName(base.getIssuerName());
+            out.setHasPin(base.isHasPin());
+            out.setPinEnterMode(base.getPinEnterMode());
+        }
+        out.setResultCode(code);
+        out.setResultMessage(message);
+        out.setEmvResult(outcome);
+        return out;
+    }
+
+    private void deliverStartSuccess(TransResponse response) {
+        if (startDelivered.compareAndSet(false, true)) {
+            callbacks.onUiDismiss();
+            callbacks.onStartSuccess(response);
+        }
+    }
+
+    private void deliverStartFailure(BaseResponse error) {
+        if (startDelivered.compareAndSet(false, true)) {
+            callbacks.onUiDismiss();
+            callbacks.onStartFailure(error);
+        }
+    }
+
+    private static String extractError(TransactionStepEvent event, String fallback) {
+        Object err = event.get(TransactionStepEvent.KEY_ERROR);
+        if (err != null && !err.toString().isEmpty()) {
+            return err.toString();
+        }
+        return event.getMessage() != null && !event.getMessage().isEmpty()
+                ? event.getMessage() : fallback;
+    }
+}
