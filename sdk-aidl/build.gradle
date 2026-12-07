@@ -7,7 +7,8 @@ android {
     compileSdk rootProject.ext.compileSdkVersion
 
     defaultConfig {
-        minSdk rootProject.ext.minSdkVersion
+        // Keep minSdk 21 so momkn_card_acceptance (minSdk 21) can consume sdk-aidl.aar cleanly.
+        minSdk 21
         targetSdk rootProject.ext.targetSdkVersion
         consumerProguardFiles 'consumer-rules.pro'
     }
