@@ -1,8 +1,15 @@
 package com.emvenhance.core.emv;
 
+import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import java.io.ByteArrayOutputStream;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
 
 public final class Field55 {
 
@@ -54,31 +61,72 @@ public final class Field55 {
     private final int length;
     private final String present;
     private final String missing;
+    private final Map<byte[], byte[]> tagValues;
 
-    private Field55(String hex, int length, String present, String missing) {
+    private Field55(String hex, int length, String present, String missing,
+            Map<byte[], byte[]> tagValues) {
         this.hex = hex;
         this.length = length;
         this.present = present;
         this.missing = missing;
+        this.tagValues = Collections.unmodifiableMap(tagValues);
     }
 
     public static Field55 read(TagReader reader) {
+        return read(reader, null);
+    }
+
+    /**
+     * Reads Field 55 TLV data using either {@code customTags} (deduplicated, preserving order) or
+     * the default {@link #TAGS} set when {@code customTags} is {@code null} or empty.
+     */
+    public static Field55 read(TagReader reader, @Nullable int[] customTags) {
         ByteArrayOutputStream tlv = new ByteArrayOutputStream();
         StringBuilder present = new StringBuilder();
         StringBuilder missing = new StringBuilder();
-        for (Tag t : TAGS) {
-            byte[] value = reader.read(t.tag);
-            if (value == null || value.length == 0) {
-                missing.append(' ').append(tagHex(t.tag));
-            } else {
-                writeTlv(tlv, t.tag, value);
-                present.append('\n').append(tagHex(t.tag)).append(' ').append(t.name)
-                        .append(" = ").append(toHex(value));
+        Map<byte[], byte[]> values = new LinkedHashMap<>();
+
+        if (customTags != null && customTags.length > 0) {
+            Set<Integer> seen = new LinkedHashSet<>();
+            for (int rawTag : customTags) {
+                if (!seen.add(rawTag)) {
+                    continue;
+                }
+                readSingleTag(reader, rawTag, tagNameOf(rawTag), tlv, present, missing, values);
+            }
+        } else {
+            for (Tag t : TAGS) {
+                readSingleTag(reader, t.tag, t.name, tlv, present, missing, values);
             }
         }
+
         byte[] bytes = tlv.toByteArray();
         String missingTags = missing.length() == 0 ? "none" : missing.substring(1);
-        return new Field55(toHex(bytes), bytes.length, present.toString(), missingTags);
+        return new Field55(toHex(bytes), bytes.length, present.toString(), missingTags, values);
+    }
+
+    private static void readSingleTag(TagReader reader, int tag, String name,
+            ByteArrayOutputStream tlv, StringBuilder present, StringBuilder missing,
+            Map<byte[], byte[]> values) {
+        byte[] value = reader.read(tag);
+        if (value == null || value.length == 0) {
+            missing.append(' ').append(tagHex(tag));
+        } else {
+            byte[] tagBytes = tagToBytes(tag);
+            writeTlv(tlv, tagBytes, value);
+            values.put(tagBytes, Arrays.copyOf(value, value.length));
+            present.append('\n').append(tagHex(tag)).append(' ').append(name)
+                    .append(" = ").append(toHex(value));
+        }
+    }
+
+    private static String tagNameOf(int tag) {
+        for (Tag known : TAGS) {
+            if (known.tag == tag) {
+                return known.name;
+            }
+        }
+        return "Tag " + tagHex(tag);
     }
 
     public String hex() {
@@ -89,14 +137,18 @@ public final class Field55 {
         return length == 0;
     }
 
+    @NonNull
+    public Map<byte[], byte[]> tagValues() {
+        return tagValues;
+    }
+
     public String describe(@Nullable String source) {
         return "FIELD 55 (" + (source != null ? source + ", " : "") + length + " bytes)" + present
                 + "\nmissing: " + missing
                 + "\nhex: " + hex;
     }
 
-    private static void writeTlv(ByteArrayOutputStream out, int tag, byte[] value) {
-        byte[] tagBytes = tagToBytes(tag);
+    private static void writeTlv(ByteArrayOutputStream out, byte[] tagBytes, byte[] value) {
         out.write(tagBytes, 0, tagBytes.length);
         writeBerLength(out, value.length);
         out.write(value, 0, value.length);

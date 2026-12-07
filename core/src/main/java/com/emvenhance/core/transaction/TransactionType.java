@@ -6,6 +6,9 @@ public enum TransactionType {
 
     CASH_IN("010000", "Cash In"),
 
+    /** Mastercard Single Tap: online PIN capture after RC 90 on a contactless sale. */
+    SINGLE_TAP_PIN("030000", "Single Tap PIN"),
+
     REFUND("200000", "Refund");
 
     private final String procCode;

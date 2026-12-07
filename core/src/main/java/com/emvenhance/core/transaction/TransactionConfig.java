@@ -1,16 +1,23 @@
 package com.emvenhance.core.transaction;
 
-import com.emvenhance.core.emv.EmvTransactionResult;
-
-import com.emvenhance.core.card.EntryMethod;
-
 import androidx.annotation.Nullable;
+import com.emvenhance.core.card.EntryMethod;
+import com.emvenhance.core.emv.EmvTransactionResult;
+import java.util.Arrays;
 
 public final class TransactionConfig {
+
+    /** Bitmask flags matching {@code com.emvenhance.sdk.model.EntryMode}. */
+    public static final int MODE_FLAG_MAGNETIC = 0x01;
+    public static final int MODE_FLAG_CHIP = 0x02;
+    public static final int MODE_FLAG_CONTACTLESS = 0x04;
+    public static final int MODE_FLAG_MANUAL = 0x08;
 
     private final TransactionType type;
     private final long amountMinor;
     private final EntryMethod mode;
+    /** Non-zero when the caller specified an explicit entry-mode bitmask; 0 derives from {@link #mode}. */
+    private final int allowedModesMask;
 
     @Nullable
     private final String iccData;
@@ -30,23 +37,46 @@ public final class TransactionConfig {
     @Nullable
     private final String asyncRequestId;
 
+    @Nullable
+    private final int[] tagList;
+
+    @Nullable
+    private final Byte pinKeyIndex;
+
+    private final boolean useAesPinBlock;
+
+    @Nullable
+    private final String currencyLanguage;
+
+    @Nullable
+    private final String currencyCountry;
+
     public TransactionConfig(TransactionType type, long amountMinor, EntryMethod mode) {
-        this(type, amountMinor, mode, null, null, null, null, null, null);
+        this(type, amountMinor, mode, 0, null, null, null, null, null, null, null, null, true, null, null);
     }
 
     private TransactionConfig(TransactionType type, long amountMinor, EntryMethod mode,
+            int allowedModesMask,
             @Nullable String iccData, @Nullable String pan, @Nullable String onlinePinBlock,
             @Nullable EmvTransactionResult emvResult,
-            @Nullable String referenceNumber, @Nullable String asyncRequestId) {
+            @Nullable String referenceNumber, @Nullable String asyncRequestId,
+            @Nullable int[] tagList, @Nullable Byte pinKeyIndex, boolean useAesPinBlock,
+            @Nullable String currencyLanguage, @Nullable String currencyCountry) {
         this.type = type;
         this.amountMinor = amountMinor;
         this.mode = mode;
+        this.allowedModesMask = allowedModesMask;
         this.iccData = iccData;
         this.pan = pan;
         this.onlinePinBlock = onlinePinBlock;
         this.emvResult = emvResult;
         this.referenceNumber = referenceNumber;
         this.asyncRequestId = asyncRequestId;
+        this.tagList = tagList != null ? Arrays.copyOf(tagList, tagList.length) : null;
+        this.pinKeyIndex = pinKeyIndex;
+        this.useAesPinBlock = useAesPinBlock;
+        this.currencyLanguage = currencyLanguage;
+        this.currencyCountry = currencyCountry;
     }
 
     public TransactionType getType() {
@@ -63,6 +93,10 @@ public final class TransactionConfig {
 
     public EntryMethod getMode() {
         return mode;
+    }
+
+    public int getAllowedModesMask() {
+        return allowedModesMask;
     }
 
     @Nullable
@@ -95,70 +129,147 @@ public final class TransactionConfig {
         return asyncRequestId;
     }
 
+    @Nullable
+    public int[] getTagList() {
+        return tagList != null ? Arrays.copyOf(tagList, tagList.length) : null;
+    }
+
+    @Nullable
+    public Byte getPinKeyIndex() {
+        return pinKeyIndex;
+    }
+
+    public boolean isUseAesPinBlock() {
+        return useAesPinBlock;
+    }
+
+    @Nullable
+    public String getCurrencyLanguage() {
+        return currencyLanguage;
+    }
+
+    @Nullable
+    public String getCurrencyCountry() {
+        return currencyCountry;
+    }
+
     public boolean isContact() {
-        return mode == EntryMethod.CHIP;
+        return allowedModesMask != 0
+                ? allowedModesMask == MODE_FLAG_CHIP
+                : mode == EntryMethod.CHIP;
     }
 
     public boolean isContactless() {
-        return mode == EntryMethod.CONTACTLESS;
+        return allowedModesMask != 0
+                ? allowedModesMask == MODE_FLAG_CONTACTLESS
+                : mode == EntryMethod.CONTACTLESS;
     }
 
     public boolean isMagstripe() {
-        return mode == EntryMethod.MAGNETIC;
+        return allowedModesMask != 0
+                ? allowedModesMask == MODE_FLAG_MAGNETIC
+                : mode == EntryMethod.MAGNETIC;
     }
 
     public boolean isManual() {
-        return mode == EntryMethod.MANUAL;
+        return allowedModesMask != 0
+                ? allowedModesMask == MODE_FLAG_MANUAL
+                : mode == EntryMethod.MANUAL;
     }
 
     public boolean allowsChip() {
-        return mode == EntryMethod.CHIP || mode == EntryMethod.ANY;
+        return allowedModesMask != 0
+                ? (allowedModesMask & MODE_FLAG_CHIP) != 0
+                : (mode == EntryMethod.CHIP || mode == EntryMethod.ANY);
     }
 
     public boolean allowsContactless() {
-        return mode == EntryMethod.CONTACTLESS || mode == EntryMethod.ANY;
+        return allowedModesMask != 0
+                ? (allowedModesMask & MODE_FLAG_CONTACTLESS) != 0
+                : (mode == EntryMethod.CONTACTLESS || mode == EntryMethod.ANY);
     }
 
     public boolean allowsMagstripe() {
-        return mode == EntryMethod.MAGNETIC || mode == EntryMethod.ANY;
+        return allowedModesMask != 0
+                ? (allowedModesMask & MODE_FLAG_MAGNETIC) != 0
+                : (mode == EntryMethod.MAGNETIC || mode == EntryMethod.ANY);
     }
 
     public boolean allowsManual() {
-        return mode == EntryMethod.MANUAL || mode == EntryMethod.ANY;
+        return allowedModesMask != 0
+                ? (allowedModesMask & MODE_FLAG_MANUAL) != 0
+                : (mode == EntryMethod.MANUAL || mode == EntryMethod.ANY);
     }
 
     public TransactionConfig withMode(EntryMethod mode) {
-        return new TransactionConfig(type, amountMinor, mode, iccData, pan, onlinePinBlock,
-                emvResult, referenceNumber, asyncRequestId);
+        return new TransactionConfig(type, amountMinor, mode, 0, iccData, pan, onlinePinBlock,
+                emvResult, referenceNumber, asyncRequestId, tagList, pinKeyIndex, useAesPinBlock,
+                currencyLanguage, currencyCountry);
+    }
+
+    public TransactionConfig withAllowedModesMask(int mask) {
+        return new TransactionConfig(type, amountMinor, mode, mask, iccData, pan, onlinePinBlock,
+                emvResult, referenceNumber, asyncRequestId, tagList, pinKeyIndex, useAesPinBlock,
+                currencyLanguage, currencyCountry);
     }
 
     public TransactionConfig withIccData(@Nullable String iccData) {
-        return new TransactionConfig(type, amountMinor, mode, iccData, pan, onlinePinBlock,
-                emvResult, referenceNumber, asyncRequestId);
+        return new TransactionConfig(type, amountMinor, mode, allowedModesMask, iccData, pan,
+                onlinePinBlock, emvResult, referenceNumber, asyncRequestId, tagList, pinKeyIndex,
+                useAesPinBlock, currencyLanguage, currencyCountry);
     }
 
     public TransactionConfig withPan(@Nullable String pan) {
-        return new TransactionConfig(type, amountMinor, mode, iccData, pan, onlinePinBlock,
-                emvResult, referenceNumber, asyncRequestId);
+        return new TransactionConfig(type, amountMinor, mode, allowedModesMask, iccData, pan,
+                onlinePinBlock, emvResult, referenceNumber, asyncRequestId, tagList, pinKeyIndex,
+                useAesPinBlock, currencyLanguage, currencyCountry);
     }
 
     public TransactionConfig withOnlinePinBlock(@Nullable String onlinePinBlock) {
-        return new TransactionConfig(type, amountMinor, mode, iccData, pan, onlinePinBlock,
-                emvResult, referenceNumber, asyncRequestId);
+        return new TransactionConfig(type, amountMinor, mode, allowedModesMask, iccData, pan,
+                onlinePinBlock, emvResult, referenceNumber, asyncRequestId, tagList, pinKeyIndex,
+                useAesPinBlock, currencyLanguage, currencyCountry);
     }
 
     public TransactionConfig withEmvResult(@Nullable EmvTransactionResult emvResult) {
-        return new TransactionConfig(type, amountMinor, mode, iccData, pan, onlinePinBlock,
-                emvResult, referenceNumber, asyncRequestId);
+        return new TransactionConfig(type, amountMinor, mode, allowedModesMask, iccData, pan,
+                onlinePinBlock, emvResult, referenceNumber, asyncRequestId, tagList, pinKeyIndex,
+                useAesPinBlock, currencyLanguage, currencyCountry);
     }
 
     public TransactionConfig withReferenceNumber(@Nullable String referenceNumber) {
-        return new TransactionConfig(type, amountMinor, mode, iccData, pan, onlinePinBlock,
-                emvResult, referenceNumber, asyncRequestId);
+        return new TransactionConfig(type, amountMinor, mode, allowedModesMask, iccData, pan,
+                onlinePinBlock, emvResult, referenceNumber, asyncRequestId, tagList, pinKeyIndex,
+                useAesPinBlock, currencyLanguage, currencyCountry);
     }
 
     public TransactionConfig withAsyncRequestId(@Nullable String asyncRequestId) {
-        return new TransactionConfig(type, amountMinor, mode, iccData, pan, onlinePinBlock,
-                emvResult, referenceNumber, asyncRequestId);
+        return new TransactionConfig(type, amountMinor, mode, allowedModesMask, iccData, pan,
+                onlinePinBlock, emvResult, referenceNumber, asyncRequestId, tagList, pinKeyIndex,
+                useAesPinBlock, currencyLanguage, currencyCountry);
+    }
+
+    public TransactionConfig withTagList(@Nullable int[] tagList) {
+        return new TransactionConfig(type, amountMinor, mode, allowedModesMask, iccData, pan,
+                onlinePinBlock, emvResult, referenceNumber, asyncRequestId, tagList, pinKeyIndex,
+                useAesPinBlock, currencyLanguage, currencyCountry);
+    }
+
+    public TransactionConfig withPinKeyIndex(@Nullable Byte pinKeyIndex) {
+        return new TransactionConfig(type, amountMinor, mode, allowedModesMask, iccData, pan,
+                onlinePinBlock, emvResult, referenceNumber, asyncRequestId, tagList, pinKeyIndex,
+                useAesPinBlock, currencyLanguage, currencyCountry);
+    }
+
+    public TransactionConfig withUseAesPinBlock(boolean useAesPinBlock) {
+        return new TransactionConfig(type, amountMinor, mode, allowedModesMask, iccData, pan,
+                onlinePinBlock, emvResult, referenceNumber, asyncRequestId, tagList, pinKeyIndex,
+                useAesPinBlock, currencyLanguage, currencyCountry);
+    }
+
+    public TransactionConfig withCurrency(@Nullable String language, @Nullable String country) {
+        return new TransactionConfig(type, amountMinor, mode, allowedModesMask, iccData, pan,
+                onlinePinBlock, emvResult, referenceNumber, asyncRequestId, tagList, pinKeyIndex,
+                useAesPinBlock, language, country);
     }
 }

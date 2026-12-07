@@ -70,8 +70,9 @@ public abstract class PosTerminal {
             request = transaction != null ? transaction.wentOnline(sent) : null;
         }
         AuthResult result;
+        CommunicationBehavior activeComm = transaction != null ? transaction.comm() : communication;
         try {
-            result = communication.connectToHost(sent)
+            result = activeComm.connectToHost(sent)
                     .timeout(onlineTimeoutMs(), TimeUnit.MILLISECONDS)
                     .blockingGet();
         } catch (Exception e) {
@@ -126,7 +127,18 @@ public abstract class PosTerminal {
     }
 
     public Transaction startTransaction(TransactionConfig config) {
-        Transaction transaction = new Transaction(config);
+        return startTransaction(config, null);
+    }
+
+    /**
+     * Starts a transaction with an optional per-transaction {@link CommunicationBehavior} override
+     * (used by the AIDL server adapter to bridge Model B external hosts while keeping a single
+     * terminal owner and busy lock).
+     */
+    public Transaction startTransaction(TransactionConfig config,
+            @Nullable CommunicationBehavior communicationOverride) {
+        Transaction transaction = new Transaction(config,
+                communicationOverride != null ? communicationOverride : communication);
         if (!current.compareAndSet(null, transaction)) {
             EmvLog.d("POS terminal is busy: the previous transaction hasn't finished");
             throw new TerminalBusyException();
@@ -203,15 +215,21 @@ public abstract class PosTerminal {
     public final class Transaction {
 
         private final TransactionConfig config;
+        private final CommunicationBehavior activeCommunication;
         // The steps ARE the transaction's state (see decision()): keep every step — a
         // ReplaySubject with no size or time limit. A PublishSubject, or a bounded replay,
         // would forget the decision and the transaction would look like it is still running.
         private final ReplaySubject<TransactionStepEvent> steps = ReplaySubject.create();
         private final List<OnlineRequest> online = new ArrayList<>();
 
-        private Transaction(TransactionConfig config) {
+        private Transaction(TransactionConfig config, CommunicationBehavior activeCommunication) {
             this.config = config;
+            this.activeCommunication = activeCommunication;
             steps.subscribe(new TransactionStepObserver());
+        }
+
+        CommunicationBehavior comm() {
+            return activeCommunication;
         }
 
         private final class TransactionStepObserver extends DisposableObserver<TransactionStepEvent> {
@@ -451,7 +469,7 @@ public abstract class PosTerminal {
         @Nullable
         private String callHost(TransactionConfig sent, boolean acknowledge) {
             try {
-                (acknowledge ? communication.acknowledge(sent) : communication.reverse(sent))
+                (acknowledge ? activeCommunication.acknowledge(sent) : activeCommunication.reverse(sent))
                         .timeout(closeAtHostTimeoutMs(), TimeUnit.MILLISECONDS)
                         .blockingAwait();
                 return null;
