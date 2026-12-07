@@ -7,6 +7,9 @@
          at DNS lookup, not at the HTTP layer, so it looks like a connectivity issue rather
          than a missing manifest permission. -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Allows reading EMV/CLSS XML parameter files from shared storage (e.g. /sdcard/Easylink/param/). -->
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" />
+    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
 
     <!-- Signature-level permission restricting AIDL service binding to apps signed with the
          same certificate (e.g. momkn_card_acceptance). -->
@@ -19,6 +22,7 @@
         android:allowBackup="true"
         android:icon="@android:drawable/ic_menu_manage"
         android:label="@string/app_name"
+        android:requestLegacyExternalStorage="true"
         android:supportsRtl="true"
         android:theme="@style/Theme.EmvEnhanceRefactor">
         <activity
