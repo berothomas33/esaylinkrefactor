@@ -6,12 +6,20 @@ This guide explains how to link the generated **`:sdk-aidl` client `.aar`** and 
 
 ## 1. Generated Artifacts & Rebuild Commands
 
-| Artifact | Path | Build Command |
+Run the included build script from the repo root to regenerate **all 4 artifacts** (Debug + Release `.aar` and Debug + Release PAX `.apk`) into `dist/` in one step:
+
+```powershell
+.\build-sdk-artifacts.bat
+# Optional flavor + automatic APK signing with momkn_card_acceptance's keystore:
+.\build-sdk-artifacts.bat -Flavor PaxEnvtestDev -KeystoreProperties "D:\AndroidStudioProjects\momkn_card_acceptance\keystore.properties"
+```
+
+| Artifact | Original Build Path | Copied To |
 |---|---|---|
-| **Client SDK `.aar` (Release)** | `sdk-aidl/build/outputs/aar/sdk-aidl-release.aar` | `.\gradlew.bat :sdk-aidl:assembleRelease` |
-| **Client SDK `.aar` (Debug)** | `sdk-aidl/build/outputs/aar/sdk-aidl-debug.aar` | `.\gradlew.bat :sdk-aidl:assembleDebug` |
-| **Server APK (PAX, EnvTest Dev Debug)** | `app/build/outputs/apk/paxEnvtestDev/debug/app-pax-envtest-dev-debug.apk` | `.\gradlew.bat :app:assemblePaxEnvtestDevDebug` |
-| **Server APK (Other Flavors)** | `app/build/outputs/apk/<flavor>/<buildType>/...` | e.g. `.\gradlew.bat :app:assemblePaxRkiPilotDevDebug` or `:app:assemblePaxProdLiveRelease` |
+| **Client SDK `.aar` (Release)** | `sdk-aidl/build/outputs/aar/sdk-aidl-release.aar` | `dist/sdk-aidl-release.aar` |
+| **Client SDK `.aar` (Debug)** | `sdk-aidl/build/outputs/aar/sdk-aidl-debug.aar` | `dist/sdk-aidl-debug.aar` |
+| **Server APK (PAX, Debug)** | `app/build/outputs/apk/paxEnvtestDev/debug/app-pax-envtest-dev-debug.apk` | `dist/app-pax-envtest-dev-debug.apk` |
+| **Server APK (PAX, Release)** | `app/build/outputs/apk/paxEnvtestDev/release/app-pax-envtest-dev-release-unsigned.apk` | `dist/app-pax-envtest-dev-release-unsigned.apk` |
 
 > **Important:** The `:sdk-aidl` library sets `minSdk 21` (matching `momkn_card_acceptance`) and has no transitive dependencies beyond `androidx.annotation`.
 
