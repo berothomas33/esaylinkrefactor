@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Required on Android 11+ (API 30+) so external client apps can discover and bind
+         to the EMV terminal AIDL service automatically when importing sdk-aidl.aar. -->
+    <queries>
+        <intent>
+            <action android:name="com.emvenhance.sdk.ACTION_EMV_TERMINAL_SERVICE" />
+        </intent>
+    </queries>
+
+    <!-- Custom signature-level permission used by external client apps to bind to the
+         signature-protected EMV terminal service. -->
+    <uses-permission android:name="com.emvenhance.sdk.permission.USE_EMV_TERMINAL_SERVICE" />
+
+</manifest>
