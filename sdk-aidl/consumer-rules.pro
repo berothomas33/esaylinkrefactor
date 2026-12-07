@@ -6,3 +6,4 @@
 -keep class com.emvenhance.sdk.EmvTerminalClient { *; }
 -keep class com.emvenhance.sdk.EmvTerminalClientInterface { *; }
 -keep class com.emvenhance.sdk.EmvSdkConstants { *; }
+-keep class com.emvenhance.sdk.SdkLog { *; }

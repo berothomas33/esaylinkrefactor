@@ -6,7 +6,6 @@ import android.content.pm.PackageManager;
 import android.os.IBinder;
 import android.os.ParcelFileDescriptor;
 import android.os.RemoteException;
-import android.util.Log;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import com.emvenhance.EmvEnhanceApp;
@@ -16,6 +15,7 @@ import com.emvenhance.core.terminal.TerminalBusyException;
 import com.emvenhance.core.transaction.TransactionConfig;
 import com.emvenhance.core.transaction.TransactionType;
 import com.emvenhance.sdk.EmvSdkConstants;
+import com.emvenhance.sdk.SdkLog;
 import com.emvenhance.sdk.aidl.IEmvTerminalService;
 import com.emvenhance.sdk.aidl.ITransactionCallback;
 import com.emvenhance.sdk.aidl.IUpdateParameterCallback;
@@ -40,8 +40,6 @@ import java.util.Locale;
  */
 public final class EmvTerminalService extends Service {
 
-    private static final String TAG = "EmvTerminalService";
-
     private final Object sessionLock = new Object();
     private final CompositeDisposable paramDisposables = new CompositeDisposable();
 
@@ -53,24 +51,33 @@ public final class EmvTerminalService extends Service {
         @Override
         public void startTransaction(TransRequest request, ITransactionCallback callback) {
             if (callback == null) {
+                SdkLog.w("server.startTransaction(): null callback ignored");
                 return;
             }
             if (!isCallerAuthorized()) {
+                SdkLog.w("server.startTransaction(): unauthorized caller rejected");
                 deliverTxFailure(callback, ResultCode.UNAUTHORIZED_CALLER,
                         "Caller lacks permission " + EmvSdkConstants.PERMISSION_USE_SERVICE);
                 return;
             }
             if (request == null) {
+                SdkLog.w("server.startTransaction(): null request rejected");
                 deliverTxFailure(callback, ResultCode.INVALID_REQUEST, "TransRequest is null");
                 return;
             }
+            SdkLog.i("server.startTransaction(): amount=" + request.getAmount()
+                    + " procCode=" + request.getProcessingCode()
+                    + " entryMode=0x" + Integer.toHexString(request.getEntryMode() & 0xFF)
+                    + " keyIndex=" + (request.getKeyIndex() & 0xFF));
             TransactionConfig config;
             try {
                 config = AidlMapper.toTransactionConfig(request);
             } catch (AidlMapper.InvalidAmountException e) {
+                SdkLog.w("server.startTransaction(): invalid amount — " + e.getMessage());
                 deliverTxFailure(callback, ResultCode.INVALID_AMOUNT, e.getMessage());
                 return;
             } catch (RuntimeException e) {
+                SdkLog.w("server.startTransaction(): invalid request — " + e.getMessage());
                 deliverTxFailure(callback, ResultCode.INVALID_REQUEST, e.getMessage());
                 return;
             }
@@ -113,11 +120,13 @@ public final class EmvTerminalService extends Service {
             try {
                 tx = terminal.startTransaction(config, session);
             } catch (TerminalBusyException busy) {
+                SdkLog.w("server.startTransaction(): terminal busy");
                 AidlUiHost.finishSession();
                 deliverTxFailure(callback, ResultCode.TERMINAL_BUSY,
                         "Terminal is busy with another transaction");
                 return;
             } catch (RuntimeException e) {
+                SdkLog.e("server.startTransaction(): failed to start", e);
                 AidlUiHost.finishSession();
                 deliverTxFailure(callback, ResultCode.TRANSACTION_FAILED,
                         e.getMessage() != null ? e.getMessage() : "Failed to start transaction");
@@ -129,7 +138,7 @@ public final class EmvTerminalService extends Service {
                 activeSession = created;
             }
             created.linkDeath(() -> {
-                Log.w(TAG, "Client process died during transaction — cancelling");
+                SdkLog.w("server: client process died during transaction — cancelling");
                 cancelActiveSession("Client process disconnected");
             });
 
@@ -141,7 +150,7 @@ public final class EmvTerminalService extends Service {
                         }
                     },
                     error -> {
-                        Log.e(TAG, "Transaction stream error", error);
+                        SdkLog.e("server: transaction stream error", error);
                         clearSession(created);
                         AidlUiHost.finishSession();
                         deliverTxFailure(callback, ResultCode.TRANSACTION_FAILED,
@@ -156,20 +165,25 @@ public final class EmvTerminalService extends Service {
                 return;
             }
             if (!isCallerAuthorized()) {
+                SdkLog.w("server.completeTransaction(): unauthorized caller rejected");
                 deliverTxFailure(callback, ResultCode.UNAUTHORIZED_CALLER,
                         "Caller lacks permission " + EmvSdkConstants.PERMISSION_USE_SERVICE);
                 return;
             }
             if (request == null) {
+                SdkLog.w("server.completeTransaction(): null request rejected");
                 deliverTxFailure(callback, ResultCode.INVALID_REQUEST,
                         "CompleteTransRequest is null");
                 return;
             }
+            SdkLog.i("server.completeTransaction(): onlineAuthResult=" + request.getOnlineAuthResult()
+                    + " responseCode=" + request.getResponseCode());
             ActiveSession current;
             synchronized (sessionLock) {
                 current = activeSession;
             }
             if (current == null || !current.session.isWaitingForCompletion()) {
+                SdkLog.w("server.completeTransaction(): no pending chip transaction");
                 deliverTxFailure(callback, ResultCode.NO_PENDING_TRANSACTION,
                         "No pending chip transaction waiting for completion");
                 return;
@@ -188,6 +202,7 @@ public final class EmvTerminalService extends Service {
                         }
                     });
             if (!accepted) {
+                SdkLog.w("server.completeTransaction(): pending chip transaction already closed");
                 deliverTxFailure(callback, ResultCode.NO_PENDING_TRANSACTION,
                         "Pending chip transaction already completed or timed out");
             }
@@ -200,17 +215,22 @@ public final class EmvTerminalService extends Service {
                 return;
             }
             if (!isCallerAuthorized()) {
+                SdkLog.w("server.updateParameterFiles(): unauthorized caller rejected");
                 deliverParamFailure(callback, ResultCode.UNAUTHORIZED_CALLER,
                         "Caller lacks permission " + EmvSdkConstants.PERMISSION_USE_SERVICE);
                 return;
             }
             if (request == null) {
+                SdkLog.w("server.updateParameterFiles(): null request rejected");
                 deliverParamFailure(callback, ResultCode.INVALID_REQUEST,
                         "UpdateParameterRequest is null");
                 return;
             }
+            SdkLog.i("server.updateParameterFiles(): folder=" + request.getParameterFolderPath()
+                    + " hasZipFd=" + (request.getZipFileDescriptor() != null));
             EmvParams params = terminal().emvParams();
             if (params == null) {
+                SdkLog.e("server.updateParameterFiles(): vendor has no EmvParams implementation");
                 deliverParamFailure(callback, ResultCode.PARAM_UPDATE_FAILED,
                         "This terminal vendor does not support EMV parameter updates");
                 return;
@@ -224,6 +244,7 @@ public final class EmvTerminalService extends Service {
             } else {
                 String folderPath = request.getParameterFolderPath();
                 if (folderPath == null || folderPath.trim().isEmpty()) {
+                    SdkLog.w("server.updateParameterFiles(): missing folderPath and zipFd");
                     deliverParamFailure(callback, ResultCode.INVALID_REQUEST,
                             "Either parameterFolderPath or zipFileDescriptor must be provided");
                     return;
@@ -234,10 +255,16 @@ public final class EmvTerminalService extends Service {
             paramDisposables.add(job
                     .subscribeOn(Schedulers.io())
                     .subscribe(
-                            summary -> deliverParamSuccess(callback, summary),
-                            error -> deliverParamFailure(callback, ResultCode.PARAM_UPDATE_FAILED,
-                                    error.getMessage() != null
-                                            ? error.getMessage() : "Parameter update failed")));
+                            summary -> {
+                                SdkLog.i("server.updateParameterFiles(): succeeded — " + summary);
+                                deliverParamSuccess(callback, summary);
+                            },
+                            error -> {
+                                SdkLog.e("server.updateParameterFiles(): failed", error);
+                                deliverParamFailure(callback, ResultCode.PARAM_UPDATE_FAILED,
+                                        error.getMessage() != null
+                                                ? error.getMessage() : "Parameter update failed");
+                            }));
         }
 
         @Override
@@ -245,6 +272,7 @@ public final class EmvTerminalService extends Service {
             if (!isCallerAuthorized()) {
                 return;
             }
+            SdkLog.i("server.cancelTransaction(): requested by caller");
             cancelActiveSession("Cancelled by caller");
         }
 
@@ -260,11 +288,13 @@ public final class EmvTerminalService extends Service {
     @Nullable
     @Override
     public IBinder onBind(Intent intent) {
+        SdkLog.i("server.onBind(): action=" + (intent != null ? intent.getAction() : "null"));
         return binder;
     }
 
     @Override
     public void onDestroy() {
+        SdkLog.i("server.onDestroy()");
         cancelActiveSession("Terminal service destroyed");
         paramDisposables.clear();
         super.onDestroy();
@@ -322,15 +352,18 @@ public final class EmvTerminalService extends Service {
         try {
             cb.onStep(step, message);
         } catch (RemoteException e) {
-            Log.w(TAG, "Failed to deliver onStep: " + e.getMessage());
+            SdkLog.w("server: failed to deliver onStep: " + e.getMessage());
         }
     }
 
     private static void deliverTxSuccess(ITransactionCallback cb, TransResponse response) {
         try {
+            SdkLog.i("server: delivering onSuccess code=" + response.getResultCode()
+                    + " cardType=" + response.getCardType()
+                    + " pinMode=" + response.getPinEnterMode());
             cb.onSuccess(response);
         } catch (RemoteException e) {
-            Log.w(TAG, "Failed to deliver onSuccess: " + e.getMessage());
+            SdkLog.w("server: failed to deliver onSuccess: " + e.getMessage());
         }
     }
 
@@ -341,9 +374,11 @@ public final class EmvTerminalService extends Service {
 
     private static void deliverTxFailure(ITransactionCallback cb, BaseResponse error) {
         try {
+            SdkLog.w("server: delivering onFailure code=" + error.getResultCode()
+                    + " msg=" + error.getResultMessage());
             cb.onFailure(error);
         } catch (RemoteException e) {
-            Log.w(TAG, "Failed to deliver onFailure: " + e.getMessage());
+            SdkLog.w("server: failed to deliver onFailure: " + e.getMessage());
         }
     }
 
@@ -351,7 +386,7 @@ public final class EmvTerminalService extends Service {
         try {
             cb.onUpdateDone(new UpdateParameterReport(ResultCode.SUCCESS, summary));
         } catch (RemoteException e) {
-            Log.w(TAG, "Failed to deliver onUpdateDone: " + e.getMessage());
+            SdkLog.w("server: failed to deliver onUpdateDone: " + e.getMessage());
         }
     }
 
@@ -360,7 +395,7 @@ public final class EmvTerminalService extends Service {
         try {
             cb.onFailed(BaseResponse.failure(code, message));
         } catch (RemoteException e) {
-            Log.w(TAG, "Failed to deliver param onFailed: " + e.getMessage());
+            SdkLog.w("server: failed to deliver param onFailed: " + e.getMessage());
         }
     }
 

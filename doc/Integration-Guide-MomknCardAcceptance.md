@@ -263,8 +263,9 @@ EmvTerminalClient.getInstance(getApplicationContext())
    Open the server app once or grant its permissions via PAX MDM/ADB.
 4. **Watch logcat during your first test transaction:**
    ```powershell
-   adb logcat -s EmvTerminalService EmvLog PaxEmvBehavior PaxPinEntry EmvParamUpdater
+   adb logcat -s com.emvenhance.sdk EmvLog PaxEmvBehavior PaxPinEntry EmvParamUpdater
    ```
+   *(All client and server AIDL SDK logs share the single tag `com.emvenhance.sdk` via `SdkLog`.)*
 5. **Recommended device test sequence:**
    - Apply EMV parameters (`updateParameterFiles`) → check `EmvParamUpdater` logs.
    - Chip sale (`INSERT`) → verify `startTransaction` returns Field 55 + `completeTransaction` runs 2nd GAC and returns `resultCode = "0"`.

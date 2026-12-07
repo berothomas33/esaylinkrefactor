@@ -8,6 +8,7 @@ import android.widget.TextView;
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.AppCompatActivity;
 import com.emvenhance.R;
+import com.emvenhance.sdk.SdkLog;
 
 /**
  * Foreground cardholder prompt Activity launched during an AIDL {@code startTransaction} call.
@@ -28,6 +29,7 @@ public final class AidlTransactionActivity extends AppCompatActivity implements 
 
     static void launch(Context context, String title, @Nullable String amountDisplay,
             String status) {
+        SdkLog.d("ui: launching AidlTransactionActivity (" + title + ")");
         Intent intent = new Intent(context, AidlTransactionActivity.class);
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
         intent.putExtra(EXTRA_TITLE, title);

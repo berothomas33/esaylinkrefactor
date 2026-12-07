@@ -115,6 +115,7 @@ public final class EmvTerminalClient implements EmvTerminalClientInterface {
 
     @Override
     public void connect(@Nullable ConnectionListener listener) {
+        SdkLog.i("client.connect() requested");
         boolean alreadyConnected;
         synchronized (lock) {
             this.connectionListener = listener;
@@ -123,13 +124,17 @@ public final class EmvTerminalClient implements EmvTerminalClientInterface {
                 startBindLocked();
             }
         }
-        if (alreadyConnected && listener != null) {
-            listener.onConnected();
+        if (alreadyConnected) {
+            SdkLog.d("client.connect(): already connected");
+            if (listener != null) {
+                listener.onConnected();
+            }
         }
     }
 
     @Override
     public void disconnect() {
+        SdkLog.i("client.disconnect()");
         ConnectionListener listener;
         List<PendingOperation> queued;
         synchronized (lock) {
@@ -160,18 +165,26 @@ public final class EmvTerminalClient implements EmvTerminalClientInterface {
     public void startTransaction(@NonNull TransRequest request,
             @NonNull TransactionCallback callback) {
         if (request == null) {
+            SdkLog.w("client.startTransaction(): rejected null request");
             callback.onFailure(BaseResponse.failure(
                     ResultCode.INVALID_REQUEST, "TransRequest must not be null"));
             return;
         }
+        SdkLog.i("client.startTransaction(): amount=" + request.getAmount()
+                + " procCode=" + request.getProcessingCode()
+                + " entryMode=0x" + Integer.toHexString(request.getEntryMode() & 0xFF)
+                + " keyIndex=" + (request.getKeyIndex() & 0xFF)
+                + " pinEncrypt=" + request.getPinBlockEncryptType());
         executeOrQueue(new PendingOperation() {
             @Override
             public void run(IEmvTerminalService svc) {
                 OneShotTransactionCallback ipcCallback = new OneShotTransactionCallback(callback);
                 activeCalls.add(ipcCallback);
                 try {
+                    SdkLog.d("client.startTransaction(): dispatching over AIDL");
                     svc.startTransaction(request, ipcCallback);
                 } catch (RemoteException | RuntimeException e) {
+                    SdkLog.e("client.startTransaction(): IPC failed", e);
                     ipcCallback.failLocally(ResultCode.REMOTE_ERROR,
                             "startTransaction failed: " + messageOf(e));
                 }
@@ -179,6 +192,7 @@ public final class EmvTerminalClient implements EmvTerminalClientInterface {
 
             @Override
             public void fail(String code, String message) {
+                SdkLog.w("client.startTransaction(): failed before IPC code=" + code + " msg=" + message);
                 callback.onFailure(BaseResponse.failure(code, message));
             }
         });
@@ -188,18 +202,26 @@ public final class EmvTerminalClient implements EmvTerminalClientInterface {
     public void completeTransaction(@NonNull CompleteTransRequest request,
             @NonNull TransactionCallback callback) {
         if (request == null) {
+            SdkLog.w("client.completeTransaction(): rejected null request");
             callback.onFailure(BaseResponse.failure(
                     ResultCode.INVALID_REQUEST, "CompleteTransRequest must not be null"));
             return;
         }
+        SdkLog.i("client.completeTransaction(): onlineAuthResult=" + request.getOnlineAuthResult()
+                + " responseCode=" + request.getResponseCode()
+                + " has91=" + (request.getIssuerAuthData() != null && !request.getIssuerAuthData().isEmpty())
+                + " has71=" + (request.getIssuerScript71() != null && !request.getIssuerScript71().isEmpty())
+                + " has72=" + (request.getIssuerScript72() != null && !request.getIssuerScript72().isEmpty()));
         executeOrQueue(new PendingOperation() {
             @Override
             public void run(IEmvTerminalService svc) {
                 OneShotTransactionCallback ipcCallback = new OneShotTransactionCallback(callback);
                 activeCalls.add(ipcCallback);
                 try {
+                    SdkLog.d("client.completeTransaction(): dispatching over AIDL");
                     svc.completeTransaction(request, ipcCallback);
                 } catch (RemoteException | RuntimeException e) {
+                    SdkLog.e("client.completeTransaction(): IPC failed", e);
                     ipcCallback.failLocally(ResultCode.REMOTE_ERROR,
                             "completeTransaction failed: " + messageOf(e));
                 }
@@ -207,6 +229,7 @@ public final class EmvTerminalClient implements EmvTerminalClientInterface {
 
             @Override
             public void fail(String code, String message) {
+                SdkLog.w("client.completeTransaction(): failed before IPC code=" + code + " msg=" + message);
                 callback.onFailure(BaseResponse.failure(code, message));
             }
         });
@@ -216,18 +239,23 @@ public final class EmvTerminalClient implements EmvTerminalClientInterface {
     public void updateParameterFiles(@NonNull UpdateParameterRequest request,
             @NonNull UpdateParameterCallback callback) {
         if (request == null) {
+            SdkLog.w("client.updateParameterFiles(): rejected null request");
             callback.onFailed(BaseResponse.failure(
                     ResultCode.INVALID_REQUEST, "UpdateParameterRequest must not be null"));
             return;
         }
+        SdkLog.i("client.updateParameterFiles(): folder=" + request.getParameterFolderPath()
+                + " hasZipFd=" + (request.getZipFileDescriptor() != null));
         executeOrQueue(new PendingOperation() {
             @Override
             public void run(IEmvTerminalService svc) {
                 OneShotParamCallback ipcCallback = new OneShotParamCallback(callback);
                 activeCalls.add(ipcCallback);
                 try {
+                    SdkLog.d("client.updateParameterFiles(): dispatching over AIDL");
                     svc.updateParameterFiles(request, ipcCallback);
                 } catch (RemoteException | RuntimeException e) {
+                    SdkLog.e("client.updateParameterFiles(): IPC failed", e);
                     ipcCallback.failLocally(ResultCode.REMOTE_ERROR,
                             "updateParameterFiles failed: " + messageOf(e));
                 }
@@ -235,6 +263,7 @@ public final class EmvTerminalClient implements EmvTerminalClientInterface {
 
             @Override
             public void fail(String code, String message) {
+                SdkLog.w("client.updateParameterFiles(): failed before IPC code=" + code + " msg=" + message);
                 callback.onFailed(BaseResponse.failure(code, message));
             }
         });
@@ -247,12 +276,14 @@ public final class EmvTerminalClient implements EmvTerminalClientInterface {
             svc = isAliveLocked() ? service : null;
         }
         if (svc == null) {
+            SdkLog.d("client.cancelTransaction(): ignored, service not connected");
             return;
         }
+        SdkLog.i("client.cancelTransaction(): sending cancel over AIDL");
         try {
             svc.cancelTransaction();
-        } catch (RemoteException | RuntimeException ignored) {
-            // Best-effort cancel when service is already gone.
+        } catch (RemoteException | RuntimeException e) {
+            SdkLog.w("client.cancelTransaction(): IPC failed: " + messageOf(e));
         }
     }
 
@@ -335,6 +366,7 @@ public final class EmvTerminalClient implements EmvTerminalClientInterface {
             pendingQueue.clear();
             listener = connectionListener;
         }
+        SdkLog.i("client: connected to EMV terminal service (flushing " + queued.size() + " queued call(s))");
         if (listener != null) {
             listener.onConnected();
         }
@@ -344,6 +376,7 @@ public final class EmvTerminalClient implements EmvTerminalClientInterface {
     }
 
     private void handleDisconnected(String reason) {
+        SdkLog.w("client: disconnected from EMV terminal service — " + reason);
         ConnectionListener listener;
         List<PendingOperation> queued;
         synchronized (lock) {
@@ -363,6 +396,7 @@ public final class EmvTerminalClient implements EmvTerminalClientInterface {
     }
 
     private void onBindTimeout() {
+        SdkLog.w("client: bind timed out after " + bindTimeoutMs + " ms");
         List<PendingOperation> queued;
         synchronized (lock) {
             if (isAliveLocked() || !binding) {
@@ -456,6 +490,7 @@ public final class EmvTerminalClient implements EmvTerminalClientInterface {
         @Override
         public void onStep(String step, String message) {
             if (!finished.get()) {
+                SdkLog.d("client callback onStep: " + step + (message != null ? " — " + message : ""));
                 delegate.onStep(step != null ? step : "", message);
             }
         }
@@ -464,7 +499,12 @@ public final class EmvTerminalClient implements EmvTerminalClientInterface {
         public void onSuccess(TransResponse response) {
             if (finished.compareAndSet(false, true)) {
                 activeCalls.remove(this);
-                delegate.onSuccess(response != null ? response : new TransResponse());
+                TransResponse safe = response != null ? response : new TransResponse();
+                SdkLog.i("client callback onSuccess: code=" + safe.getResultCode()
+                        + " cardType=" + safe.getCardType()
+                        + " pinMode=" + safe.getPinEnterMode()
+                        + " emvResult=" + safe.getEmvResult());
+                delegate.onSuccess(safe);
             }
         }
 
@@ -472,8 +512,11 @@ public final class EmvTerminalClient implements EmvTerminalClientInterface {
         public void onFailure(BaseResponse error) {
             if (finished.compareAndSet(false, true)) {
                 activeCalls.remove(this);
-                delegate.onFailure(error != null ? error
-                        : BaseResponse.failure(ResultCode.TRANSACTION_FAILED, "Transaction failed"));
+                BaseResponse safe = error != null ? error
+                        : BaseResponse.failure(ResultCode.TRANSACTION_FAILED, "Transaction failed");
+                SdkLog.w("client callback onFailure: code=" + safe.getResultCode()
+                        + " msg=" + safe.getResultMessage());
+                delegate.onFailure(safe);
             }
         }
 
@@ -481,6 +524,7 @@ public final class EmvTerminalClient implements EmvTerminalClientInterface {
         public void failLocally(String code, String message) {
             if (finished.compareAndSet(false, true)) {
                 activeCalls.remove(this);
+                SdkLog.w("client callback local failure: code=" + code + " msg=" + message);
                 delegate.onFailure(BaseResponse.failure(code, message));
             }
         }
@@ -500,8 +544,11 @@ public final class EmvTerminalClient implements EmvTerminalClientInterface {
         public void onUpdateDone(UpdateParameterReport report) {
             if (finished.compareAndSet(false, true)) {
                 activeCalls.remove(this);
-                delegate.onUpdateDone(report != null ? report
-                        : new UpdateParameterReport(ResultCode.SUCCESS, "Success"));
+                UpdateParameterReport safe = report != null ? report
+                        : new UpdateParameterReport(ResultCode.SUCCESS, "Success");
+                SdkLog.i("client param callback onUpdateDone: code=" + safe.getResultCode()
+                        + " msg=" + safe.getResultMessage());
+                delegate.onUpdateDone(safe);
             }
         }
 
@@ -509,8 +556,11 @@ public final class EmvTerminalClient implements EmvTerminalClientInterface {
         public void onFailed(BaseResponse error) {
             if (finished.compareAndSet(false, true)) {
                 activeCalls.remove(this);
-                delegate.onFailed(error != null ? error
-                        : BaseResponse.failure(ResultCode.PARAM_UPDATE_FAILED, "Parameter update failed"));
+                BaseResponse safe = error != null ? error
+                        : BaseResponse.failure(ResultCode.PARAM_UPDATE_FAILED, "Parameter update failed");
+                SdkLog.w("client param callback onFailed: code=" + safe.getResultCode()
+                        + " msg=" + safe.getResultMessage());
+                delegate.onFailed(safe);
             }
         }
 
@@ -518,6 +568,7 @@ public final class EmvTerminalClient implements EmvTerminalClientInterface {
         public void failLocally(String code, String message) {
             if (finished.compareAndSet(false, true)) {
                 activeCalls.remove(this);
+                SdkLog.w("client param callback local failure: code=" + code + " msg=" + message);
                 delegate.onFailed(BaseResponse.failure(code, message));
             }
         }
@@ -557,11 +608,15 @@ public final class EmvTerminalClient implements EmvTerminalClientInterface {
         public synchronized String bind(Callbacks callbacks) {
             Intent explicitIntent = resolveExplicitIntent();
             if (explicitIntent == null) {
+                SdkLog.e("connector: no service resolved for action=" + EmvSdkConstants.SERVICE_ACTION
+                        + (serverPackage != null ? " package=" + serverPackage : ""));
                 return "EMV terminal service APK is not installed or not visible";
             }
+            SdkLog.i("connector: binding to " + explicitIntent.getComponent());
             ServiceConnection conn = new ServiceConnection() {
                 @Override
                 public void onServiceConnected(ComponentName name, IBinder binder) {
+                    SdkLog.i("connector: onServiceConnected " + name);
                     IEmvTerminalService svc = IEmvTerminalService.Stub.asInterface(binder);
                     if (svc == null) {
                         callbacks.onDisconnected("Received invalid service binder");
@@ -572,30 +627,36 @@ public final class EmvTerminalClient implements EmvTerminalClientInterface {
 
                 @Override
                 public void onServiceDisconnected(ComponentName name) {
+                    SdkLog.w("connector: onServiceDisconnected " + name);
                     callbacks.onDisconnected("EMV terminal service disconnected");
                 }
 
                 @Override
                 public void onBindingDied(ComponentName name) {
+                    SdkLog.w("connector: onBindingDied " + name);
                     callbacks.onDisconnected("EMV terminal service binding died");
                 }
 
                 @Override
                 public void onNullBinding(ComponentName name) {
+                    SdkLog.w("connector: onNullBinding " + name);
                     callbacks.onDisconnected("EMV terminal service refused binding (null binder)");
                 }
             };
             try {
                 boolean started = appContext.bindService(explicitIntent, conn, Context.BIND_AUTO_CREATE);
                 if (!started) {
+                    SdkLog.e("connector: bindService returned false for " + explicitIntent.getComponent());
                     return "bindService returned false — check permission "
                             + EmvSdkConstants.PERMISSION_USE_SERVICE;
                 }
                 activeConnection = conn;
                 return null;
             } catch (SecurityException e) {
+                SdkLog.e("connector: SecurityException binding to service (check signature permission)", e);
                 return "Permission denied binding to EMV terminal service: " + e.getMessage();
             } catch (RuntimeException e) {
+                SdkLog.e("connector: RuntimeException binding to service", e);
                 return "Failed to bind to EMV terminal service: " + e.getMessage();
             }
         }

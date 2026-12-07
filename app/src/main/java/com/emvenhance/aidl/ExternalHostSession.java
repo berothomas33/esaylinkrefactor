@@ -7,6 +7,7 @@ import com.emvenhance.core.host.CommunicationBehavior;
 import com.emvenhance.core.transaction.TransactionConfig;
 import com.emvenhance.core.transaction.TransactionStep;
 import com.emvenhance.core.transaction.TransactionStepEvent;
+import com.emvenhance.sdk.SdkLog;
 import com.emvenhance.sdk.dto.BaseResponse;
 import com.emvenhance.sdk.dto.CompleteTransRequest;
 import com.emvenhance.sdk.dto.TransResponse;
@@ -90,23 +91,31 @@ public final class ExternalHostSession implements CommunicationBehavior {
             deliverStartSuccess(response);
 
             if (!chipNeedsSecondGac) {
+                SdkLog.i("session: non-chip (" + response.getCardType()
+                        + ") — releasing terminal immediately after startTransaction response");
                 // Contactless / magstripe / Single Tap PIN: acceptance app never calls
                 // completeTransaction(), so release the terminal immediately with no 2nd tap.
                 return AuthResult.approved("", "00", null, null);
             }
 
+            SdkLog.i("session: chip (INSERT) — waiting up to " + completeTimeoutMs
+                    + " ms for completeTransaction");
             try {
                 boolean answered = completionLatch.await(completeTimeoutMs, TimeUnit.MILLISECONDS);
                 waitingForCompletion.set(false);
                 if (!answered) {
+                    SdkLog.w("session: timed out waiting for completeTransaction");
                     return AuthResult.failed("Timed out waiting for completeTransaction");
                 }
                 AuthResult answer = completionAnswer.get();
+                SdkLog.i("session: completeTransaction answer received (approved="
+                        + (answer != null && answer.isApproved()) + ")");
                 return answer != null ? answer
                         : AuthResult.failed("No completion response provided");
             } catch (InterruptedException e) {
                 waitingForCompletion.set(false);
                 Thread.currentThread().interrupt();
+                SdkLog.w("session: interrupted while waiting for completeTransaction");
                 return AuthResult.failed("Interrupted while waiting for completeTransaction");
             }
         });
