@@ -159,6 +159,7 @@ final class PaxPinPad extends AbstractPinPadBehavior
         }
         try {
             LinkedHashMap<View, String> keys = CustomPinPadLayout.parse(pad);
+            logKeyGeometry(custom, pad, keys);
             byte[] answer = PedHelper.getPed().setKeyBoardLayout(false, keys);
             PinService.useCustomKeyboard(true);
             LogUtils.i(TAG, "custom PIN pad drawn in " + (SystemClock.elapsedRealtime() - shownAt)
@@ -171,6 +172,50 @@ final class PaxPinPad extends AbstractPinPadBehavior
             showSimple(activity);
         }
         ready.run();
+    }
+
+    /**
+     * Diagnostic: what the PED is handed, in map order — each key's value and where it is on the
+     * screen, plus the screen, the dialog window and the status bar. All read from the device at
+     * run time (no fixed size assumed), so it shows on any screen height whether the PED's touch
+     * areas line up with the keys drawn. Only the layout is logged, never a touch or a PIN digit.
+     */
+    private static void logKeyGeometry(Dialog custom, View pad, LinkedHashMap<View, String> keys) {
+        android.util.DisplayMetrics screen = pad.getResources().getDisplayMetrics();
+        android.graphics.Rect frame = new android.graphics.Rect();
+        pad.getWindowVisibleDisplayFrame(frame);
+        int statusBar = 0;
+        int id = pad.getResources().getIdentifier("status_bar_height", "dimen", "android");
+        if (id > 0) {
+            statusBar = pad.getResources().getDimensionPixelSize(id);
+        }
+        int[] at = new int[2];
+        pad.getLocationOnScreen(at);
+        View decor = custom.getWindow() == null ? null : custom.getWindow().getDecorView();
+        int[] window = new int[2];
+        if (decor != null) {
+            decor.getLocationOnScreen(window);
+        }
+        StringBuilder out = new StringBuilder("PIN pad geometry: screen ")
+                .append(screen.widthPixels).append('x').append(screen.heightPixels)
+                .append(" density ").append(screen.density)
+                .append(", status bar ").append(statusBar)
+                .append(", visible frame ").append(frame.toShortString())
+                .append(", dialog window at ").append(window[0]).append(',').append(window[1])
+                .append(decor == null ? "" : " size " + decor.getWidth() + 'x' + decor.getHeight())
+                .append(", pad at ").append(at[0]).append(',').append(at[1])
+                .append(" size ").append(pad.getWidth()).append('x').append(pad.getHeight())
+                .append("; keys in map order:");
+        int i = 0;
+        for (java.util.Map.Entry<View, String> key : keys.entrySet()) {
+            View v = key.getKey();
+            v.getLocationOnScreen(at);
+            out.append("\n  #").append(i++).append(' ').append(key.getValue())
+                    .append(" at ").append(at[0]).append(',').append(at[1])
+                    .append(" size ").append(v.getWidth()).append('x').append(v.getHeight())
+                    .append(v.isShown() ? "" : " (not shown)");
+        }
+        LogUtils.i(TAG, out.toString());
     }
 
     /**
