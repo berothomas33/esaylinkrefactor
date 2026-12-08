@@ -198,7 +198,7 @@ Ingenico) plug in as a vendor module, picked by a Gradle flavor (`doc/VENDOR.md`
 | EMV Params screen (Cached / DB, download, Downloaded XML) | `app/src/main/.../ui/EmvParamActivity.java`, `EmvParamListFragment.java`; PAX data: `vendor-pax/.../PaxEmvParams.java` (`core` contract `EmvParams`) |
 | Host envelope / sale / ack / reverse / onboarding | `network/...` (`SaleCommunicationBehavior`: `authorize`, `acknowledge`, `reverse`, `classify`; `HostApiConnection`; `OnboardingClient`) |
 | Seeds | `vendor-pax/libs/ours/bizentity/src/main/assets/{acquirer,config,...}.json` |
-| AIDL server for `momkn_card_acceptance` (service, external-host session, DTO mapping; client SDK in `sdk-aidl`) — the full flow is `doc/REFERENCE.md` §10 | `app/.../aidl/{EmvTerminalService,ExternalHostSession,AidlMapper}.java`, `sdk-aidl/.../EmvTerminalClient.java` |
+| In-process EMV terminal for `momkn_card_acceptance`, shipped as one AAR (no server APK on this branch; `EmvOrchestration.init`, `InProcessTerminalClient`, external-host session, DTO mapping; client API in `sdk-aidl`). Build / integrate: `doc/INTEGRATION-AAR.md`; the old AIDL flow: `doc/REFERENCE.md` §10 and branch `transactionStepObsrever_rki_aidl` | `emv-orchestration/.../orchestration/{EmvOrchestration,InProcessTerminalClient,ExternalHostSession,AidlMapper}.java`, `sdk-aidl/.../EmvTerminalClient.java`, `gradle/bundle-sdk-aar.gradle` (`./gradlew bundleSdkAar`) |
 
 ## 4. Branches (as of 2026-11-02)
 
@@ -255,7 +255,7 @@ after**. Each carries docs that match its own code.
 
 ## 5. Build & test
 
-- AGP 8.2.2, Gradle 8.2, Java 17, compileSdk 34, minSdk 24. Java + RxJava 3 (Kotlin: planned).
+- AGP 8.2.2, Gradle 8.2, Java 17, compileSdk 34, minSdk 21 (so `momkn_card_acceptance` can use the AAR). Java + RxJava 3 (Kotlin: planned).
 - Flavors: vendor `pax|ingenico|fake` × environment `prod|envtest|uat|uatr3|bank|pos_as_atm|dss|loadTest|rkiPilot`
   (`BuildConfig.baseUrl`) × production `dev|staging|live` → e.g. `paxEnvtestDevDebug`.
 - `~/.gradle/gradle.properties` (never committed): `DATABASE_PWD`, `MTOKEN_TEMP`.
@@ -608,9 +608,12 @@ when a cancelled search is still stopping; `MainActivity` status after a sale.
   `HostAppKeys`, `RELEASE` hard-coded `false` (no DB encryption), no minify / signing — BACKLOG
   §5 and its status table.
 - Kotlin + coroutines: on `coroutineDesign`; rules and catch-up in `catchup-coroutine.md`.
-- `Rebuild Project` fails on `poslib`'s local `nativetouchevent-release.aar` (AGP 8 refuses a
-  local .aar in a library's AAR); nothing calls `Sdk.getTouchEvent()` — remove it (waiting for
-  Ebram's go). Running the app (`assemblePaxEnvtestDevDebug`) is not affected.
+- `nativetouchevent-release.aar` is no longer used (`2b33f0c`): `Sdk.TouchEvent` / `getTouchEvent()`
+  are gone, so `Rebuild Project` no longer trips on it. The file is still in `poslib/libs`.
+- On this branch the PAX SDK compiles against NeptuneLite V4.27 `compileOnly` (the host app ships
+  it), vendor-pax has no `:network` (host communication / parameter download disabled), and the
+  demo DAL is gone — so the standalone `:app` is not a full PAX app here; the AAR inside
+  `momkn_card_acceptance` is the product. Not device-tested (`doc/INTEGRATION-AAR.md` §7).
 - **SDK direction (Ebram, 05/11 — keep it in mind):** other apps will integrate us for the card /
   EMV part, and he wants to ship the **search-card screen** too. The simplest contract: the app
   gives its bank (`CommunicationBehavior`: `connectToHost` required, `acknowledge` / `reverse`
