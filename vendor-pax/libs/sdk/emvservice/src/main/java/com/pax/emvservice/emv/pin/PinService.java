@@ -49,6 +49,17 @@ public class PinService {
     private static final String TAG = "PinService";
 
     private PinInputCallback.Callback pedInputPinListener;
+
+    /**
+     * True while the app's own PIN pad layout is with the PED (PaxPinPad after a successful
+     * setKeyBoardLayout, until the pad closes): getEncryptedPinData then leaves the PED's
+     * keyboard layout alone.
+     */
+    private static volatile boolean customKeyboard;
+
+    public static void useCustomKeyboard(boolean on) {
+        customKeyboard = on;
+    }
     private final IPed.IPedInputPinListener listener = new IPed.IPedInputPinListener() {
         @Override
         public void onKeyEvent(EKeyCode eKeyCode) {
@@ -78,11 +89,15 @@ public class PinService {
             if (ParamHelper.isExternalTypeAPed()){
                 pinLen = "4,12";
             }
-            if (ParamHelper.isInternalPed()){
+            boolean custom = customKeyboard;
+            if (ParamHelper.isInternalPed() && !custom){
+                // Not with the custom keyboard: it would set the PED's own layout again, over the
+                // keys the app handed it (setKeyBoardLayout) — touches then land on invisible keys.
                 ped.setKeyboardLayoutLandscape(landscape);//设置密码键盘横向显示。仅支持EPedType.INTERNAL 类型。
             }
 
-            LogUtils.i(TAG, "getPinBlock: the PED waits for the PIN (lengths " + pinLen
+            LogUtils.i(TAG, "getPinBlock: the PED waits for the PIN ("
+                    + (custom ? "custom" : "PED's own") + " keyboard, lengths " + pinLen
                     + ", timeout " + PIN_TIMEOUT_MS + " ms)");
             byte[] pinBlock = ped.getPinBlock(PosDeviceUtils.INDEX_AES_TPK, pinLen,
                     panBlock.getBytes(), PIN_BLOCK_MODE_ISO9564_4_AES, PIN_TIMEOUT_MS);

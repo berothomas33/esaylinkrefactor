@@ -160,6 +160,7 @@ final class PaxPinPad extends AbstractPinPadBehavior
         try {
             LinkedHashMap<View, String> keys = CustomPinPadLayout.parse(pad);
             byte[] answer = PedHelper.getPed().setKeyBoardLayout(false, keys);
+            PinService.useCustomKeyboard(true);
             LogUtils.i(TAG, "custom PIN pad drawn in " + (SystemClock.elapsedRealtime() - shownAt)
                     + " ms; " + keys.size() + " keys handed to the PED, it answered "
                     + (answer == null ? 0 : answer.length) + " bytes");
@@ -240,6 +241,7 @@ final class PaxPinPad extends AbstractPinPadBehavior
 
     @Override
     public void dismiss() {
+        PinService.useCustomKeyboard(false);
         BaseApplication.getAppContext().runOnUiThread(() -> {
             if (dialog != null) {
                 dialog.dismiss();
