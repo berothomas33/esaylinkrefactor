@@ -1511,6 +1511,14 @@ public class PaxEmvBehavior extends AbstractEmvBehavior
 
         String expDateRaw = readKernelTlvHex(TagsTable.EXPIRE_DATE);
         String expDate = expDateRaw != null && expDateRaw.length() >= 4 ? expDateRaw.substring(0, 4) : null;
+        if (expDate == null) {
+            // Visa qVSDC (and other contactless cards) may not return 5F24: the expiry is then
+            // only in Track 2 Equivalent Data (57), PAN D YYMM ...
+            expDate = PaxCardData.expDateFromTrack2(track2);
+            if (expDate != null) {
+                LogUtils.d(TAG, "5F24 not in the kernel — expiry date taken from Track 2: " + expDate);
+            }
+        }
 
         String emvAppLabel = readKernelAsciiTlv(TagsTable.APP_LABEL);
         String emvAppName = readKernelAsciiTlv(TagsTable.APP_NAME);
