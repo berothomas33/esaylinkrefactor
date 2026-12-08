@@ -439,7 +439,9 @@ The older branch (`paxEmvBehaviorSplit` / `-tests`) works the same way, with:
 
 ## 10. The AIDL server (external host)
 
-> Written from branch **`transactionStepObsrever_rki_aidl`** (2026-12-08, `0ae0fe6`).
+> Written from branch **`transactionStepObsrever_rki_aidl`** (2026-12-08, `0ae0fe6`). The drawing: `doc/AIDL-Flow.png` (source `doc/AIDL-Flow.svg`).
+
+![AIDL server flow](AIDL-Flow.png)
 
 The server APK is a drop-in EasyLink replacement for `momkn_card_acceptance`. The client owns the host conversation; the terminal runs the card and hands the online request back over the binder.
 
