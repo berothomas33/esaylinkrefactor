@@ -1,3 +1,5 @@
+> **Superseded (2026-12-08):** the server APK is gone. For the single-AAR, in-process integration see [INTEGRATION-AAR.md](INTEGRATION-AAR.md). This guide is kept for history.
+
 # Linking Guide: Replacing PAX EasyLink in `momkn_card_acceptance`
 
 This guide explains how to link the generated **`:sdk-aidl` client `.aar`** and **EMV Terminal Server `.apk`** into `D:\AndroidStudioProjects\momkn_card_acceptance` to replace `com.pax.easylinkserver` and `EASYLINK_INTEGRATIONR_*.aar`.
