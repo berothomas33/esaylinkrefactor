@@ -163,13 +163,79 @@ final class PaxPinPad extends AbstractPinPadBehavior
             PinService.useCustomKeyboard(true);
             LogUtils.i(TAG, "custom PIN pad drawn in " + (SystemClock.elapsedRealtime() - shownAt)
                     + " ms; " + keys.size() + " keys handed to the PED, it answered "
-                    + (answer == null ? 0 : answer.length) + " bytes");
+                    + (answer == null ? 0 : answer.length) + " bytes: " + hex(answer));
+            labelDigitKeys(keys, answer);
         } catch (PedDevException | RuntimeException e) {
             LogUtils.e(TAG, "custom PIN pad refused — the PED's own keyboard instead", e);
             custom.dismiss();
             showSimple(activity);
         }
         ready.run();
+    }
+
+    /**
+     * The PED's answer to setKeyBoardLayout looks like one value per digit key (10 bytes for 10
+     * digit keys): taken here as the digit the PED gave each digit key, in the map's order — a
+     * random keyboard the app must draw. Inference, not from a PAX document. The digits the
+     * keys show are rewritten with them; with the plain order (1 2 3 … 0) nothing changes.
+     * Only the key labels are logged, never a touch or a PIN digit.
+     */
+    private static void labelDigitKeys(LinkedHashMap<View, String> keys, @Nullable byte[] answer) {
+        java.util.List<View> digitKeys = new java.util.ArrayList<>();
+        for (java.util.Map.Entry<View, String> key : keys.entrySet()) {
+            if (key.getValue().length() == 1 && Character.isDigit(key.getValue().charAt(0))) {
+                digitKeys.add(key.getKey());
+            }
+        }
+        if (answer == null || answer.length != digitKeys.size()) {
+            LogUtils.i(TAG, "PED answer is not one value per digit key — key labels left as drawn");
+            return;
+        }
+        StringBuilder labels = new StringBuilder();
+        for (byte b : answer) {
+            int v = b & 0xFF;
+            int digit = v >= '0' && v <= '9' ? v - '0' : v <= 9 ? v : -1;
+            if (digit < 0) {
+                LogUtils.i(TAG, "PED answer is not digits — key labels left as drawn");
+                return;
+            }
+            labels.append(digit);
+        }
+        for (int i = 0; i < digitKeys.size(); i++) {
+            TextView label = firstTextView(digitKeys.get(i));
+            if (label != null) {
+                label.setText(String.valueOf(labels.charAt(i)));
+            }
+        }
+        LogUtils.i(TAG, "digit keys labelled from the PED's answer, in layout order: " + labels);
+    }
+
+    @Nullable
+    private static TextView firstTextView(View view) {
+        if (view instanceof TextView) {
+            return (TextView) view;
+        }
+        if (view instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                TextView found = firstTextView(group.getChildAt(i));
+                if (found != null) {
+                    return found;
+                }
+            }
+        }
+        return null;
+    }
+
+    private static String hex(@Nullable byte[] bytes) {
+        if (bytes == null) {
+            return "null";
+        }
+        StringBuilder out = new StringBuilder();
+        for (byte b : bytes) {
+            out.append(String.format(java.util.Locale.US, "%02X", b & 0xFF));
+        }
+        return out.toString();
     }
 
     /**
