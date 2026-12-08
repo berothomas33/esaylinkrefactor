@@ -43,6 +43,7 @@ import com.pax.emvlib.dpas.contact.ContactProcess;
 import com.pax.jemv.clcommon.RetCode;
 import com.pax.jemv.device.DeviceManager;
 import com.pax.poslib.gl.convert.ConvertHelper;
+import com.pax.poslib.model.ModelInfo;
 import java.nio.charset.StandardCharsets;
 import java.text.SimpleDateFormat;
 import java.util.Date;
@@ -74,6 +75,10 @@ public class PaxEmvBehavior extends AbstractEmvBehavior
 
     @Nullable
     private volatile String lastContactlessPan;
+
+    /** 9F21 for this transaction, as handed to the kernels in preTransProcess. */
+    @Nullable
+    private volatile byte[] transTime;
 
     private final PaxPinEntry pinEntry;
 
@@ -1259,6 +1264,7 @@ public class PaxEmvBehavior extends AbstractEmvBehavior
                 .setPinLenSet(pinEntry.offlinePinLengths().getBytes(StandardCharsets.US_ASCII))
                 .setPciTimeout(60 * 1000)
                 .create();
+        transTime = transParam.getTransTime();
         EmvProcessParam.Builder processParamBuilder = new EmvProcessParam.Builder()
                 .setTermConfig(cachedEmvParam.getTermConfig())
                 .setCapkParam(cachedEmvParam.getCapkParam())
@@ -1402,10 +1408,40 @@ public class PaxEmvBehavior extends AbstractEmvBehavior
 
     private byte[] readIccTag(int tag) {
         byte[] value = readKernelTlv(tag);
-        if (tag == TagsTable.AMOUNT_OTHER && (value == null || value.length == 0)) {
+        if (value != null && value.length > 0) {
+            return value;
+        }
+        if (tag == TagsTable.AMOUNT_OTHER) {
             return amountOtherBcd();
         }
+        byte[] fromTerminal = PaxTerminalTags.resolve(tag, terminalTagContext());
+        if (fromTerminal != null) {
+            LogUtils.d(TAG, "Field 55: " + Integer.toHexString(tag).toUpperCase(Locale.US)
+                    + " not in the kernel — using terminal config value "
+                    + ConvertUtils.bcd2Str(fromTerminal));
+            return fromTerminal;
+        }
         return value;
+    }
+
+    private PaxTerminalTags.Context terminalTagContext() {
+        boolean contactless = activeCard != null && activeCard.isContactless();
+        TransResult result = contactless ? tx.clsTransResult : tx.transResult;
+        byte[] selectedAid = readKernelTlv(TAG_SELECTED_AID);
+        String serial;
+        try {
+            serial = ModelInfo.getInstance().getSN();
+        } catch (RuntimeException e) {
+            LogUtils.w(TAG, "Field 55: terminal serial unavailable for 9F1E: " + e.getMessage());
+            serial = null;
+        }
+        return new PaxTerminalTags.Context(
+                kernel.params.getCachedEmvParam(),
+                selectedAid != null && selectedAid.length > 0 ? selectedAid : null,
+                contactless,
+                result != null ? result.getCvmResult() : null,
+                transTime,
+                serial);
     }
 
     @Override
