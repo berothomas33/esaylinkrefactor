@@ -18,7 +18,6 @@ package com.pax.poslib.neptune;
 import android.content.Context;
 import com.pax.commonlib.utils.LogUtils;
 import com.pax.dal.IDAL;
-import com.pax.linhb.nativetouchevent.NativeTouchEvent;
 import com.pax.neptunelite.api.NeptuneLiteUser;
 /**
  * neptune entry
@@ -26,10 +25,6 @@ import com.pax.neptunelite.api.NeptuneLiteUser;
 public class Sdk {
     private static final String TAG = "SDK";
     private IDAL dal; // guarded by this
-
-    public static class TouchEvent extends NativeTouchEvent{
-
-    }
 
     private Sdk() {
     }
@@ -56,25 +51,16 @@ public class Sdk {
                 LogUtils.e(TAG, "NeptuneLiteUser.getDal failed", e);
             }
             LogUtils.i(TAG, "after NeptuneUser");
-        } else {
-            dal = new DemoDal(context);
         }
+        // Non-PAX devices have no Neptune HAL; the demo DAL implementations were dropped when
+        // this library moved to NeptuneLite V4.27 (their interfaces changed incompatibly).
         return dal;
     }
 
     /**
-     * TouchEvent loads {@code libnativetouchevent.so}. Keep that off the DAL path —
-     * constructing it from a field initializer made {@link #getDal} fail with
-     * {@link UnsatisfiedLinkError} before Neptune was even called.
+     * Touch input is not part of this build: {@code nativetouchevent-release.aar} and its
+     * {@code libnativetouchevent.so} were dropped, so {@link #getDal} stays independent of it.
      */
-    public TouchEvent getTouchEvent(){
-        return TouchEventHolder.INSTANCE;
-    }
-
-    private static final class TouchEventHolder {
-        private static final TouchEvent INSTANCE = new TouchEvent();
-    }
-
     public static boolean isPaxDevice() {
         return Utils.isPaxDevice();
     }

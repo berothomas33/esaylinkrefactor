@@ -18,7 +18,6 @@ package com.pax.poslib.ped;
 
 import com.pax.dal.IPed;
 import com.pax.dal.entity.EPedType;
-import com.pax.dal.pedkeyisolation.IPedKeyIsolation;
 
 /**
  * IPed Factory
@@ -30,7 +29,7 @@ public class PedFactory {
         return NeptuneIPed.getInstance().getPed(type);
     }
 
-    public static IPedKeyIsolation getPedKeyIsolation(EPedType type) {
+    public static IPed getPedKeyIsolation(EPedType type) {
         return NeptuneIPed.getInstance().getPedKeyIsolation(type);
     }
 }

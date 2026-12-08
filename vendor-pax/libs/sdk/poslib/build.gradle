@@ -53,9 +53,12 @@ apply from: rootProject.file("gradle/package-armeabi-as-v7a.gradle")
 
 dependencies {
 
-    api fileTree(include: ["*.jar"], dir: "libs")
-    api files("libs/nativetouchevent-release.aar")
+    // PAX GL / base-link jars travel inside the AAR so the host app gets them.
+    api fileTree(include: ["BaseLinkApi*.jar", "GL*.jar"], dir: "libs")
+    // NeptuneLite is supplied by the host app (momkn_card_acceptance ships V4.27). Compile
+    // against the same version, but do not package it, or the APK would contain duplicate
+    // Neptunelite classes.
+    compileOnly files("libs/neptuneLiteApi_V4_27_00_20260519.jar")
     api project(":vendor-pax:libs:sdk:commonutils")
     testImplementation "junit:junit:$rootProject.junit"
-
 }
