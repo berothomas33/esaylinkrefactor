@@ -1,0 +1,52 @@
+// Publishes the runtime library modules of the EasyLink replacement to a file-based Maven repo,
+// so momkn_card_acceptance can consume them as normal AAR dependencies (no server APK).
+//
+// Repo dir:  -PsdkRepoDir=/path/to/repo   (default: <rootDir>/../maven-repo)
+// Version:   -PsdkVersion=1.0.0           (default: 1.0.0)
+//
+// Only whitelisted runtime modules are published. :app, :network, :vendor-fake and
+// :vendor-ingenico are deliberately excluded.
+
+def artifactIdForPath = { String path ->
+    path.replaceFirst('^:', '').replace(':', '-')
+}
+
+configure(subprojects.findAll { rootProject.ext.sdkPublishModules.contains(it.path) }) { p ->
+    p.apply plugin: 'maven-publish'
+    p.apply plugin: 'base'
+
+    p.group = rootProject.ext.sdkGroup
+    p.version = rootProject.ext.sdkVersion
+    // Drives the generated POM's <artifactId> and the default AAR file name.
+    p.base.archivesName = artifactIdForPath(p.path)
+
+    // AGP only registers components.release when a single-variant publication is requested.
+    // Hook the plugin id so this runs as soon as the Android library plugin is applied; the
+    // publication itself is created afterwards, once AGP has registered the component.
+    p.plugins.withId('com.android.library') {
+        p.android.publishing.singleVariant('release')
+
+        p.afterEvaluate {
+            p.publishing {
+                publications {
+                    release(MavenPublication) {
+                        from p.components.release
+                        artifactId = artifactIdForPath(p.path)
+                    }
+                }
+                repositories {
+                    maven {
+                        name = 'sdkFileRepo'
+                        url = rootProject.ext.sdkRepoDir
+                    }
+                }
+            }
+        }
+    }
+}
+
+tasks.register('publishSdk') {
+    group = 'publishing'
+    description = 'Publishes all EasyLink replacement AARs to the file-based Maven repo.'
+    dependsOn rootProject.ext.sdkPublishModules.collect { "${it}:publishReleasePublicationToSdkFileRepoRepository" }
+}

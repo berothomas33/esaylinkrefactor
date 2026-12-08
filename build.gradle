@@ -6,7 +6,8 @@ plugins {
 
 ext {
     compileSdkVersion = 34
-    minSdkVersion = 24
+    // 21 so momkn_card_acceptance (minSdk 21) can consume the published AARs.
+    minSdkVersion = 21
     targetSdkVersion = 34
 
     androidAppcompat = '1.6.1'
@@ -43,4 +44,31 @@ ext {
     // is and why it isn't a literal. Same pattern as DATABASE_PWD above: override locally in
     // ~/.gradle/gradle.properties rather than committing a real captured credential.
     MTOKEN_TEMP = project.findProperty('MTOKEN_TEMP') ?: '"CHANGE_ME"'
+
+    // --- Publishing (see gradle/publish-libraries.gradle) -------------------------------------
+    sdkGroup = 'com.emvenhance'
+    sdkVersion = project.findProperty('sdkVersion') ?: '1.0.0'
+    sdkRepoDir = project.findProperty('sdkRepoDir')
+            ?: new File("${rootDir}/../maven-repo").absolutePath
+
+    // Runtime modules that make up the AAR-only integration. Order does not matter.
+    sdkPublishModules = [
+            ':core',
+            ':sdk-aidl',
+            ':emv-orchestration',
+            ':vendor-pax',
+            ':vendor-pax:libs:sdk:emvbase',
+            ':vendor-pax:libs:sdk:emvlib',
+            ':vendor-pax:libs:sdk:emvlib:base',
+            ':vendor-pax:libs:sdk:emvlib:dpas',
+            ':vendor-pax:libs:sdk:emvservice',
+            ':vendor-pax:libs:sdk:commonutils',
+            ':vendor-pax:libs:sdk:poslib',
+            ':vendor-pax:libs:sdk:bizlib',
+            ':vendor-pax:libs:ours:emvflow',
+            ':vendor-pax:libs:ours:bizentity',
+    ]
 }
+
+apply from: rootProject.file('gradle/publish-libraries.gradle')
+apply from: rootProject.file('gradle/bundle-sdk-aar.gradle')

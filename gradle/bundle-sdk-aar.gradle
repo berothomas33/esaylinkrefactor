@@ -1,0 +1,257 @@
+// Merges the release AARs of every module in sdkPublishModules into ONE self-contained AAR, for
+// hosts that want a single file in app/libs instead of the file-based Maven repo.
+//
+//   ./gradlew bundleSdkAar [-PsdkVersion=1.0.0]
+//   -> build/sdk-aar/emvenhance-sdk-<version>.aar
+//   -> build/sdk-aar/emvenhance-sdk-<version>-dependencies.gradle  (public libs the host must add)
+//
+// How the merge works:
+//   classes   emv-orchestration's classes.jar is the AAR's classes.jar; every other module's
+//             classes.jar and its bundled PAX jars go into libs/ (AARs load every libs/*.jar).
+//   R         the host only generates R for the AAR's namespace (com.emvenhance.orchestration),
+//             from the merged R.txt. Modules whose bytecode reads their own R (e.g. com.pax.bizlib.R)
+//             get a small generated R class whose fields are read from that main R at runtime.
+//   res       copied; values files are renamed per module so they don't overwrite each other.
+//   jni/assets/aidl  copied; the same path with different bytes fails the build.
+//   manifest  the main manifest plus every other module's permissions/queries.
+//   proguard  all consumer rules concatenated.
+//
+// A single file has no POM, so public dependencies (greendao, rxjava, ...) are NOT inside it;
+// they are listed in the -dependencies.gradle file next to the AAR.
+
+import java.security.MessageDigest
+import java.util.zip.ZipEntry
+import java.util.zip.ZipFile
+import java.util.zip.ZipOutputStream
+
+def MAIN_MODULE = ':emv-orchestration'
+
+tasks.register('bundleSdkAar') {
+    group = 'publishing'
+    description = 'Merges all SDK library AARs into one self-contained AAR.'
+
+    def modules = rootProject.ext.sdkPublishModules
+    dependsOn modules.collect { "${it}:bundleReleaseAar" }
+
+    def outDir = layout.buildDirectory.dir('sdk-aar')
+    def version = rootProject.ext.sdkVersion
+    outputs.dir outDir
+
+    doLast {
+        def out = outDir.get().asFile
+        project.delete(out)
+        def work = new File(temporaryDir, 'work')
+        project.delete(work)
+        def stage = new File(work, 'stage')
+        stage.mkdirs()
+
+        // --- locate each module's release AAR -----------------------------------------------
+        def aarOf = { String path ->
+            def t = project(path).tasks.named('bundleReleaseAar').get()
+            def f = t.outputs.files.files.find { it.name.endsWith('.aar') }
+            if (f == null || !f.isFile()) throw new GradleException("No release AAR for $path")
+            f
+        }
+        def artifactName = { String path -> path.replaceFirst('^:', '').replace(':', '-') }
+
+        def md5 = { File f -> MessageDigest.getInstance('MD5').digest(f.bytes).encodeHex().toString() }
+        def copyChecked = { File src, File dst, String origin ->
+            if (dst.exists()) {
+                if (md5(dst) != md5(src)) {
+                    throw new GradleException("Conflicting file ${stage.toPath().relativize(dst.toPath())} (again from $origin)")
+                }
+                return
+            }
+            dst.parentFile.mkdirs()
+            dst.bytes = src.bytes
+        }
+
+        def mergedR = new LinkedHashMap<String, String>()   // "type name" -> full R.txt line
+        def manifestExtras = new StringBuilder()
+        def proguard = new StringBuilder()
+        def rNamespaces = [] as LinkedHashSet                // non-main packages whose own R is read
+        String mainManifest = null
+        String mainPackage = null
+        File libsDir = new File(stage, 'libs')
+        libsDir.mkdirs()
+
+        modules.each { String path ->
+            def name = artifactName(path)
+            def x = new File(work, "x/$name")
+            project.copy { from project.zipTree(aarOf(path)); into x }
+            def isMain = path == MAIN_MODULE
+
+            // classes
+            def classesJar = new File(x, 'classes.jar')
+            if (isMain) {
+                copyChecked(classesJar, new File(stage, 'classes.jar'), name)
+            } else if (classesJar.isFile()) {
+                copyChecked(classesJar, new File(libsDir, "${name}.jar"), name)
+            }
+            new File(x, 'libs').listFiles()?.findAll { it.name.endsWith('.jar') }?.each {
+                copyChecked(it, new File(libsDir, it.name), name)
+            }
+
+            // jni / assets / aidl: plain union, conflicts fail
+            ['jni', 'assets', 'aidl'].each { dir ->
+                def root = new File(x, dir)
+                if (!root.isDirectory()) return
+                root.eachFileRecurse(groovy.io.FileType.FILES) { f ->
+                    copyChecked(f, new File(stage, "$dir/${root.toPath().relativize(f.toPath())}"), name)
+                }
+            }
+
+            // res: values*/values*.xml are named the same in every module -> prefix per module
+            def res = new File(x, 'res')
+            if (res.isDirectory()) {
+                res.eachFileRecurse(groovy.io.FileType.FILES) { f ->
+                    def folder = f.parentFile.name
+                    def target = folder.startsWith('values')
+                            ? new File(stage, "res/$folder/${name}_${f.name}")
+                            : new File(stage, "res/$folder/${f.name}")
+                    copyChecked(f, target, name)
+                }
+            }
+
+            // R.txt union
+            def rTxt = new File(x, 'R.txt')
+            if (rTxt.isFile()) {
+                rTxt.eachLine { line ->
+                    def p = line.trim().split(/\s+/)
+                    if (p.length >= 3) mergedR.putIfAbsent("${p[1]} ${p[2]}".toString(), line)
+                }
+            }
+
+            // proguard
+            def pg = new File(x, 'proguard.txt')
+            if (pg.isFile()) proguard.append("# ---- from $name\n").append(pg.text).append('\n')
+
+            // manifest
+            def manifestText = new File(x, 'AndroidManifest.xml').text
+            def pkg = (manifestText =~ /package="([^"]+)"/)[0][1]
+            if (isMain) {
+                mainManifest = manifestText
+                mainPackage = pkg
+            } else {
+                if (manifestText.contains('<application')) {
+                    throw new GradleException("$name declares <application> components; extend the merge before bundling")
+                }
+                def body = manifestText
+                        .replaceFirst(/(?s)^.*?<manifest[^>]*>/, '')
+                        .replaceFirst(/(?s)<\/manifest>\s*$/, '')
+                        .replaceAll(/<uses-sdk[^>]*\/>/, '')
+                        .trim()
+                if (body) manifestExtras.append("\n    <!-- from $name -->\n    ").append(body).append('\n')
+            }
+
+            // which packages read their own R (javac does not inline non-final library R fields)
+            if (!isMain && classesJar.isFile()) {
+                def needle = "${pkg.replace('.', '/')}/R\$".getBytes('UTF-8')
+                new ZipFile(classesJar).withCloseable { z ->
+                    z.entries().findAll { it.name.endsWith('.class') }.each { e ->
+                        def bytes = z.getInputStream(e).bytes
+                        if (indexOf(bytes, needle) >= 0) rNamespaces << pkg
+                    }
+                }
+            }
+        }
+
+        // --- merged manifest / R.txt / proguard / metadata -----------------------------------
+        def merged = mainManifest.replaceFirst(/(\s*)<application/, "${manifestExtras}\$1<application")
+        new File(stage, 'AndroidManifest.xml').text = merged
+        new File(stage, 'R.txt').text = mergedR.values().join('\n') + '\n'
+        new File(stage, 'proguard.txt').text = proguard.toString()
+        copyChecked(new File(work, "x/${artifactName(MAIN_MODULE)}/META-INF/com/android/build/gradle/aar-metadata.properties"),
+                new File(stage, 'META-INF/com/android/build/gradle/aar-metadata.properties'), 'main')
+
+        // --- R shims for the other namespaces -------------------------------------------------
+        if (!rNamespaces.isEmpty()) {
+            def src = new File(work, 'rsrc')
+            def byType = mergedR.values().collect { it.trim().split(/\s+/) }.groupBy { it[1] }
+            def mainR = "${mainPackage}.R"
+            // Stub of the host-generated main R, only to compile the shims against.
+            writeR(new File(src, "${mainPackage.replace('.', '/')}/R.java"), mainPackage, byType, null)
+            rNamespaces.each { String pkg ->
+                writeR(new File(src, "${pkg.replace('.', '/')}/R.java"), pkg, byType, mainR)
+            }
+            def classes = new File(work, 'rclasses')
+            classes.mkdirs()
+            def javac = new File(System.getProperty('java.home'), 'bin/javac')
+            def sources = []
+            src.eachFileRecurse(groovy.io.FileType.FILES) { sources << it.absolutePath }
+            def proc = ([javac.absolutePath, '--release', '8', '-nowarn', '-d', classes.absolutePath] + sources).execute()
+            def err = new StringBuffer()
+            proc.consumeProcessErrorStream(err)
+            if (proc.waitFor() != 0) throw new GradleException("Compiling R shims failed:\n$err")
+            // Drop the stub main R; the host generates the real one.
+            project.delete(new File(classes, mainPackage.replace('.', '/')))
+            new ZipOutputStream(new FileOutputStream(new File(libsDir, 'sdk-r-shims.jar'))).withCloseable { zos ->
+                classes.eachFileRecurse(groovy.io.FileType.FILES) { f ->
+                    zos.putNextEntry(new ZipEntry(classes.toPath().relativize(f.toPath()).toString().replace(File.separator, '/')))
+                    zos.write(f.bytes)
+                    zos.closeEntry()
+                }
+            }
+            proguard.append("# ---- R shims\n")
+            rNamespaces.each { proguard.append("-keep class ${it}.R** { *; }\n") }
+            new File(stage, 'proguard.txt').text = proguard.toString()
+        }
+
+        // --- zip it ---------------------------------------------------------------------------
+        out.mkdirs()
+        def aar = new File(out, "emvenhance-sdk-${version}.aar")
+        new ZipOutputStream(new FileOutputStream(aar)).withCloseable { zos ->
+            stage.eachFileRecurse(groovy.io.FileType.FILES) { f ->
+                zos.putNextEntry(new ZipEntry(stage.toPath().relativize(f.toPath()).toString().replace(File.separator, '/')))
+                zos.write(f.bytes)
+                zos.closeEntry()
+            }
+        }
+
+        // --- public dependencies the host must declare ----------------------------------------
+        def deps = new TreeMap<String, String>()
+        modules.each { String path ->
+            ['api', 'implementation'].each { conf ->
+                project(path).configurations.findByName(conf)?.dependencies?.each { d ->
+                    if (d instanceof ExternalModuleDependency && d.group && d.version) {
+                        deps.put("${d.group}:${d.name}".toString(), d.version)
+                    }
+                }
+            }
+        }
+        new File(out, "emvenhance-sdk-${version}-dependencies.gradle").text =
+                "// Public libraries emvenhance-sdk-${version}.aar needs; add to the host's dependencies { }.\n" +
+                deps.collect { k, v -> "implementation '${k}:${v}'" }.join('\n') + '\n'
+
+        logger.lifecycle("Single SDK AAR: ${aar} (${(aar.length() / 1024 / 1024).round(1)} MB)")
+        logger.lifecycle("R shims for: ${rNamespaces ?: 'none'}")
+    }
+}
+
+// Writes R.java for `pkg`. mainR == null -> plain non-final stub; otherwise every field is read
+// from mainR so it gets the IDs the host app assigns.
+static void writeR(File file, String pkg, Map<String, List<String[]>> byType, String mainR) {
+    file.parentFile.mkdirs()
+    def sb = new StringBuilder("package ${pkg};\n\npublic final class R {\n")
+    byType.each { type, rows ->
+        sb.append("  public static final class ${type} {\n")
+        rows.each { p ->
+            def isArray = p[0] == 'int[]'
+            def jt = isArray ? 'int[]' : 'int'
+            def init = mainR ? "${mainR}.${type}.${p[2]}" : (isArray ? 'new int[0]' : '0')
+            sb.append("    public static ${jt} ${p[2]} = ${init};\n")
+        }
+        sb.append("  }\n")
+    }
+    sb.append("}\n")
+    file.text = sb.toString()
+}
+
+static int indexOf(byte[] hay, byte[] needle) {
+    for (int i = 0; i <= hay.length - needle.length; i++) {
+        int j = 0
+        while (j < needle.length && hay[i + j] == needle[j]) j++
+        if (j == needle.length) return i
+    }
+    return -1
+}
