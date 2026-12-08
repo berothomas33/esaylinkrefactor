@@ -213,6 +213,7 @@ final class PaxPinPad extends AbstractPinPadBehavior
             View v = key.getKey();
             v.getLocationOnScreen(at);
             out.append("\n  #").append(i++).append(' ').append(key.getValue())
+                    .append(" (tag ").append(v.getTag()).append(')')
                     .append(" at ").append(at[0]).append(',').append(at[1])
                     .append(" size ").append(v.getWidth()).append('x').append(v.getHeight())
                     .append(v.isShown() ? "" : " (not shown)");
@@ -230,7 +231,7 @@ final class PaxPinPad extends AbstractPinPadBehavior
     private static void labelDigitKeys(LinkedHashMap<View, String> keys, @Nullable byte[] answer) {
         java.util.List<View> digitKeys = new java.util.ArrayList<>();
         for (java.util.Map.Entry<View, String> key : keys.entrySet()) {
-            if (key.getValue().length() == 1 && Character.isDigit(key.getValue().charAt(0))) {
+            if (CustomPinPadLayout.NUM.equals(key.getValue())) {
                 digitKeys.add(key.getKey());
             }
         }

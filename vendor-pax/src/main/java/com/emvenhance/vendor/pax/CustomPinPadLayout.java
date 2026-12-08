@@ -11,31 +11,34 @@ import java.util.Set;
 
 /**
  * Parses the custom PIN pad layout (app: res/layout/general_input_dialog.xml): every view whose
- * android:tag is a PED key value becomes one entry of the map that
+ * android:tag names a key becomes one entry of the map that
  * {@code IPed.setKeyBoardLayout(landscape, LinkedHashMap<View, String>)} takes.
  *
- * <p>NOT CONFIRMED by PAX docs: the exact key value names the PED accepts for the function
- * keys. They are in one place ({@link #FUNCTION_KEYS}) so the PAX doc / demo fixes them in one
- * line. Digits are "0"–"9".
+ * <p>Values as in PAX's NeptuneLite demo V4.26 (modules/ped/ViewActivity): every digit key is
+ * {@code "NUM"} — the PED decides which digit each one is, by its place in the map, and answers
+ * the digits as ASCII in that order for the app to draw — then {@code "ENTER"}, {@code "CLEAR"},
+ * {@code "CANCEL"}. The PED has no backspace key; its CLEAR removes one digit. Digit presses
+ * come back to the key listener as KEY_STAR.
  */
 final class CustomPinPadLayout {
 
-    /** Function keys as they are tagged in the XML → the value the PED expects (TO CONFIRM). */
+    /** The PED's value for every digit key (PAX demo). */
+    static final String NUM = "NUM";
+
+    /** Function keys as they are tagged in the XML → the PED's value, in the demo's order. */
     static final Map<String, String> FUNCTION_KEYS = new LinkedHashMap<>();
 
     static {
-        // Also the order they are handed to the PED in, after the digits (ENTER last).
-        FUNCTION_KEYS.put("CANCEL", "CANCEL");  // TO CONFIRM with the NeptuneLite doc
-        FUNCTION_KEYS.put("CLEAR", "CLEAR");    // TO CONFIRM
-        FUNCTION_KEYS.put("BACKSPACE", "BACKSPACE"); // TO CONFIRM — may not exist on the PED (then: untag the key)
-        FUNCTION_KEYS.put("ENTER", "ENTER");    // TO CONFIRM
+        FUNCTION_KEYS.put("ENTER", "ENTER");
+        FUNCTION_KEYS.put("CLEAR", "CLEAR");
+        FUNCTION_KEYS.put("CANCEL", "CANCEL");
     }
 
     /**
-     * The order the keys are handed to the PED in: digits 1–9 then 0, then the function keys
-     * in {@link #FUNCTION_KEYS} order. Set by key value, not by where the key sits in the XML,
-     * so the layout can move keys around on any screen without changing what the PED gets.
-     * Whether the PED reads the map by position is NOT CONFIRMED — the order is a device test.
+     * The order the keys are handed to the PED in, as in the demo: digits 1–9 then 0, then the
+     * function keys in {@link #FUNCTION_KEYS} order. Set by tag, not by where the key sits in
+     * the XML, so the layout can move keys around on any screen without changing what the PED
+     * gets — and the PED's answer (one digit per digit key, in this order) labels the right key.
      */
     private static final java.util.List<String> PED_ORDER = new java.util.ArrayList<>(Arrays.asList(
             "1", "2", "3", "4", "5", "6", "7", "8", "9", "0"));
@@ -77,10 +80,9 @@ final class CustomPinPadLayout {
     private static LinkedHashMap<View, String> inPedOrder(LinkedHashMap<View, String> found) {
         LinkedHashMap<View, String> ordered = new LinkedHashMap<>();
         for (String name : PED_ORDER) {
-            String pedValue = DIGITS.contains(name) ? name : FUNCTION_KEYS.get(name);
             for (Map.Entry<View, String> key : found.entrySet()) {
-                if (key.getValue().equals(pedValue)) {
-                    ordered.put(key.getKey(), key.getValue());
+                if (key.getValue().equals(name)) {
+                    ordered.put(key.getKey(), DIGITS.contains(name) ? NUM : FUNCTION_KEYS.get(name));
                 }
             }
         }
@@ -91,8 +93,7 @@ final class CustomPinPadLayout {
         Object tag = view.getTag();
         if (tag instanceof String) {
             String name = (String) tag;
-            String pedValue = DIGITS.contains(name) ? name : FUNCTION_KEYS.get(name);
-            if (pedValue == null) {
+            if (!DIGITS.contains(name) && !FUNCTION_KEYS.containsKey(name)) {
                 throw new IllegalStateException("Unknown PIN pad key tag \"" + name + "\"");
             }
             if (!seen.add(name)) {
@@ -101,7 +102,7 @@ final class CustomPinPadLayout {
             if (view.getWidth() == 0 || view.getHeight() == 0) {
                 throw new IllegalStateException("PIN pad key \"" + name + "\" has no size yet — parse after layout");
             }
-            keys.put(view, pedValue);
+            keys.put(view, name);   // the tag; inPedOrder turns it into the PED's value
         }
         if (view instanceof ViewGroup) {
             ViewGroup group = (ViewGroup) view;

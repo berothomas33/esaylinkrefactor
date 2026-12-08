@@ -11,8 +11,11 @@
       so on a short screen it shrinks first.
 
   Lives in app; vendor-pax inflates it through core's PinPadLayout (EmvEnhanceApp hands it over).
-  The android:tag on each key card is its PED key value; CustomPinPadLayout.parse reads the
-  tags (digits "0"-"9", CLEAR, BACKSPACE, ENTER, CANCEL). The view ids of the old dialog
+  The android:tag on each key card names the key; CustomPinPadLayout.parse reads the tags
+  (digits "0"-"9", CLEAR, ENTER, CANCEL) and hands them to the PED as in PAX's NeptuneLite demo
+  (ViewActivity): every digit as "NUM", then ENTER, CLEAR, CANCEL. The PED has no backspace key:
+  its CLEAR removes one digit, so the delete key is tagged CLEAR and the old "C" key is kept
+  invisible and untagged (it holds its place in the grid). The view ids of the old dialog
   (key_0 .. key_9, key_delete, key_remove, dialog_action, dialogClose, dialog_header,
   dialog_title, dialog_description, dialogContainer, dialog_keyboard) are kept for its code.
 -->
@@ -288,7 +291,7 @@
         <androidx.cardview.widget.CardView
             android:id="@+id/card_key_remove"
             style="@style/PinKeyCard"
-            android:tag="CLEAR"
+            android:visibility="invisible"
             app:layout_constraintStart_toStartOf="parent"
             app:layout_constraintEnd_toStartOf="@+id/card_key_0"
             app:layout_constraintTop_toBottomOf="@+id/card_key_7"
@@ -318,7 +321,7 @@
         <androidx.cardview.widget.CardView
             android:id="@+id/card_key_delete"
             style="@style/PinKeyCard"
-            android:tag="BACKSPACE"
+            android:tag="CLEAR"
             app:layout_constraintStart_toEndOf="@+id/card_key_0"
             app:layout_constraintEnd_toEndOf="parent"
             app:layout_constraintTop_toBottomOf="@+id/card_key_9"
