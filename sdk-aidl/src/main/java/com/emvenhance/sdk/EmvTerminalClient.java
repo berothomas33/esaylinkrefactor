@@ -51,6 +51,22 @@ public final class EmvTerminalClient implements EmvTerminalClientInterface {
     private static final Object SINGLETON_LOCK = new Object();
     @Nullable
     private static EmvTerminalClient instance;
+    @Nullable
+    private static InProcessFactory inProcessFactory;
+    @Nullable
+    private static EmvTerminalClientInterface inProcessInstance;
+
+    /**
+     * Creates the process-local terminal used instead of binding to the AIDL server APK.
+     *
+     * <p>Installed by the orchestrator AAR at startup via
+     * {@link #installInProcessFactory(InProcessFactory)}.
+     */
+    public interface InProcessFactory {
+
+        @NonNull
+        EmvTerminalClientInterface create(@NonNull Context context);
+    }
 
     private final ServiceConnector connector;
     private final long bindTimeoutMs;
@@ -80,10 +96,10 @@ public final class EmvTerminalClient implements EmvTerminalClientInterface {
 
     /**
      * Returns the process-wide client instance, auto-discovering the installed server APK via
-     * {@link EmvSdkConstants#SERVICE_ACTION}.
+     * {@link EmvSdkConstants#SERVICE_ACTION}, unless an in-process factory has been installed.
      */
     @NonNull
-    public static EmvTerminalClient getInstance(@NonNull Context context) {
+    public static EmvTerminalClientInterface getInstance(@NonNull Context context) {
         return getInstance(context, null);
     }
 
@@ -91,15 +107,33 @@ public final class EmvTerminalClient implements EmvTerminalClientInterface {
      * Returns the process-wide client instance, optionally pinned to a specific server package.
      */
     @NonNull
-    public static EmvTerminalClient getInstance(@NonNull Context context,
+    public static EmvTerminalClientInterface getInstance(@NonNull Context context,
             @Nullable String serverPackage) {
         synchronized (SINGLETON_LOCK) {
+            if (serverPackage == null && inProcessFactory != null) {
+                if (inProcessInstance == null) {
+                    inProcessInstance = inProcessFactory.create(context.getApplicationContext());
+                }
+                return inProcessInstance;
+            }
             if (instance == null) {
                 instance = new EmvTerminalClient(
                         new AndroidServiceConnector(context.getApplicationContext(), serverPackage),
                         DEFAULT_BIND_TIMEOUT_MS);
             }
             return instance;
+        }
+    }
+
+    /**
+     * Installs a process-local factory. After this call {@link #getInstance(Context)} returns the
+     * in-process implementation instead of binding to the AIDL server APK.
+     */
+    public static void installInProcessFactory(@NonNull InProcessFactory factory) {
+        synchronized (SINGLETON_LOCK) {
+            inProcessFactory = factory;
+            inProcessInstance = null;
+            instance = null;
         }
     }
 

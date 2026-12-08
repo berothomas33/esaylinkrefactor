@@ -1,13 +1,13 @@
-package com.emvenhance.aidl;
+package com.emvenhance.orchestration;
 
 import android.app.Activity;
 import androidx.annotation.Nullable;
 import java.lang.ref.WeakReference;
 
 /**
- * Process-local bridge between {@link EmvTerminalService} and {@link AidlTransactionActivity}
- * so the foreground card-prompt screen reflects live transaction status, handles Cancel, and
- * closes as soon as card interaction finishes.
+ * Process-local bridge between {@link InProcessTerminalClient} and
+ * {@link AidlTransactionActivity} so the foreground card-prompt screen reflects live transaction
+ * status, handles Cancel, and closes as soon as card interaction finishes.
  */
 final class AidlUiHost {
 

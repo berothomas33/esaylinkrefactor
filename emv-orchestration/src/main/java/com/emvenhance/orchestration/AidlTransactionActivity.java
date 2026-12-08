@@ -1,23 +1,23 @@
-package com.emvenhance.aidl;
+package com.emvenhance.orchestration;
 
+import android.app.Activity;
 import android.content.Context;
 import android.content.Intent;
 import android.os.Bundle;
 import android.view.View;
 import android.widget.TextView;
 import androidx.annotation.Nullable;
-import androidx.appcompat.app.AppCompatActivity;
-import com.emvenhance.R;
 import com.emvenhance.sdk.SdkLog;
 
 /**
- * Foreground cardholder prompt Activity launched during an AIDL {@code startTransaction} call.
+ * Foreground cardholder prompt Activity launched during an in-process {@code startTransaction}
+ * call.
  *
  * <p>Keeps a real {@link android.app.Activity} on top of PAX's {@code ActivityStack} so
  * {@code PaxPinPad} and {@code PaxAppSelectDialog} can present cardholder dialogs when triggered
- * from a bound background {@link EmvTerminalService}.
+ * from the transaction thread in {@link InProcessTerminalClient}.
  */
-public final class AidlTransactionActivity extends AppCompatActivity implements AidlUiHost.UiSink {
+public final class AidlTransactionActivity extends Activity implements AidlUiHost.UiSink {
 
     private static final String EXTRA_TITLE = "extra_title";
     private static final String EXTRA_AMOUNT_DISPLAY = "extra_amount_display";

@@ -45,18 +45,5 @@
         <activity
             android:name=".ui.CountryListActivity"
             android:exported="false" />
-        <activity
-            android:name=".aidl.AidlTransactionActivity"
-            android:exported="false"
-            android:launchMode="singleTop" />
-
-        <service
-            android:name=".aidl.EmvTerminalService"
-            android:exported="true"
-            android:permission="com.emvenhance.sdk.permission.USE_EMV_TERMINAL_SERVICE">
-            <intent-filter>
-                <action android:name="com.emvenhance.sdk.ACTION_EMV_TERMINAL_SERVICE" />
-            </intent-filter>
-        </service>
     </application>
 </manifest>

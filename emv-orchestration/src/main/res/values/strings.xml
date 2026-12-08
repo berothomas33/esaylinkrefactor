@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="emv_card_payment">Card Payment</string>
+    <string name="emv_transaction_cancel">Cancel</string>
+</resources>
