@@ -5,7 +5,7 @@
     <color name="pin_on_primary">#FFFFFF</color>
     <color name="pin_screen_background">#F4F5F5</color>
     <color name="pin_box_background">#ECEEEE</color>
-    <color name="pin_key_background">#FAFAFA</color>
+    <color name="pin_key_background">#FBFBFB</color>
     <color name="pin_key_text">#222222</color>
     <color name="pin_secondary_text">#4F5B66</color>
 
@@ -13,15 +13,14 @@
     <string name="pin_amount_label">Base Amount</string>
     <string name="pin_proceed">Proceed</string>
 
-    <color name="pin_key_shadow">#C9CCCC</color>
-
-    <!-- One key: an equal cell of the grid (0dp + the chains), the A8900 look: light face with
-         a darker edge underneath (drawable/pin_key_background), no elevation -->
+    <!-- One key: an equal cell of the grid (0dp + the chains), light card with a soft shadow -->
     <style name="PinKeyCard">
         <item name="android:layout_width">0dp</item>
         <item name="android:layout_height">0dp</item>
-        <item name="android:layout_margin">2dp</item>
-        <item name="android:background">@drawable/pin_key_background</item>
+        <item name="android:layout_margin">4dp</item>
+        <item name="cardBackgroundColor">@color/pin_key_background</item>
+        <item name="cardCornerRadius">6dp</item>
+        <item name="cardElevation">3dp</item>
     </style>
 
     <style name="PinKeyText">
