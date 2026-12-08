@@ -198,6 +198,7 @@ Ingenico) plug in as a vendor module, picked by a Gradle flavor (`doc/VENDOR.md`
 | EMV Params screen (Cached / DB, download, Downloaded XML) | `app/src/main/.../ui/EmvParamActivity.java`, `EmvParamListFragment.java`; PAX data: `vendor-pax/.../PaxEmvParams.java` (`core` contract `EmvParams`) |
 | Host envelope / sale / ack / reverse / onboarding | `network/...` (`SaleCommunicationBehavior`: `authorize`, `acknowledge`, `reverse`, `classify`; `HostApiConnection`; `OnboardingClient`) |
 | Seeds | `vendor-pax/libs/ours/bizentity/src/main/assets/{acquirer,config,...}.json` |
+| AIDL server for `momkn_card_acceptance` (service, external-host session, DTO mapping; client SDK in `sdk-aidl`) — the full flow is `doc/REFERENCE.md` §10 | `app/.../aidl/{EmvTerminalService,ExternalHostSession,AidlMapper}.java`, `sdk-aidl/.../EmvTerminalClient.java` |
 
 ## 4. Branches (as of 2026-11-02)
 
