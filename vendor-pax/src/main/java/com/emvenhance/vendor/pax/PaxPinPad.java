@@ -160,6 +160,8 @@ final class PaxPinPad extends AbstractPinPadBehavior
         try {
             LinkedHashMap<View, String> keys = CustomPinPadLayout.parse(pad);
             logKeyGeometry(custom, pad, keys);
+            // Fixed digits, as drawn: the PED was shuffling them on its own (it was never asked to).
+            PedHelper.getPed().setKeyboardRandom(false);
             byte[] answer = PedHelper.getPed().setKeyBoardLayout(false, keys);
             PinService.useCustomKeyboard(true);
             LogUtils.i(TAG, "custom PIN pad drawn in " + (SystemClock.elapsedRealtime() - shownAt)

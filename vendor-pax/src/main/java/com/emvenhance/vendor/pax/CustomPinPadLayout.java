@@ -24,10 +24,24 @@ final class CustomPinPadLayout {
     static final Map<String, String> FUNCTION_KEYS = new LinkedHashMap<>();
 
     static {
-        FUNCTION_KEYS.put("CLEAR", "CLEAR");    // TO CONFIRM with the NeptuneLite doc
+        // Also the order they are handed to the PED in, after the digits (ENTER last).
+        FUNCTION_KEYS.put("CANCEL", "CANCEL");  // TO CONFIRM with the NeptuneLite doc
+        FUNCTION_KEYS.put("CLEAR", "CLEAR");    // TO CONFIRM
         FUNCTION_KEYS.put("BACKSPACE", "BACKSPACE"); // TO CONFIRM — may not exist on the PED (then: untag the key)
         FUNCTION_KEYS.put("ENTER", "ENTER");    // TO CONFIRM
-        FUNCTION_KEYS.put("CANCEL", "CANCEL");  // TO CONFIRM
+    }
+
+    /**
+     * The order the keys are handed to the PED in: digits 1–9 then 0, then the function keys
+     * in {@link #FUNCTION_KEYS} order. Set by key value, not by where the key sits in the XML,
+     * so the layout can move keys around on any screen without changing what the PED gets.
+     * Whether the PED reads the map by position is NOT CONFIRMED — the order is a device test.
+     */
+    private static final java.util.List<String> PED_ORDER = new java.util.ArrayList<>(Arrays.asList(
+            "1", "2", "3", "4", "5", "6", "7", "8", "9", "0"));
+
+    static {
+        PED_ORDER.addAll(FUNCTION_KEYS.keySet());
     }
 
     private static final Set<String> DIGITS =
@@ -37,15 +51,16 @@ final class CustomPinPadLayout {
     }
 
     /**
-     * Walks the inflated layout in XML order and maps every tagged key to its PED value.
+     * Walks the inflated layout and maps every tagged key to its PED value, returned in
+     * {@link #PED_ORDER} (not XML order).
      * Fails closed: an unknown tag, a duplicate key, a missing digit / ENTER, or a key that
      * has no size yet (call it after layout, e.g. in {@code View.post}) throws, so a broken
      * pad never reaches the PED.
      */
     static LinkedHashMap<View, String> parse(View root) {
-        LinkedHashMap<View, String> keys = new LinkedHashMap<>();
+        LinkedHashMap<View, String> found = new LinkedHashMap<>();
         Set<String> seen = new HashSet<>();
-        collect(root, keys, seen);
+        collect(root, found, seen);
 
         for (String digit : DIGITS) {
             if (!seen.contains(digit)) {
@@ -55,7 +70,21 @@ final class CustomPinPadLayout {
         if (!seen.contains("ENTER")) {
             throw new IllegalStateException("PIN pad layout has no ENTER key");
         }
-        return keys;
+        return inPedOrder(found);
+    }
+
+    /** The same entries, reordered to {@link #PED_ORDER}; keys the layout has not got are skipped. */
+    private static LinkedHashMap<View, String> inPedOrder(LinkedHashMap<View, String> found) {
+        LinkedHashMap<View, String> ordered = new LinkedHashMap<>();
+        for (String name : PED_ORDER) {
+            String pedValue = DIGITS.contains(name) ? name : FUNCTION_KEYS.get(name);
+            for (Map.Entry<View, String> key : found.entrySet()) {
+                if (key.getValue().equals(pedValue)) {
+                    ordered.put(key.getKey(), key.getValue());
+                }
+            }
+        }
+        return ordered;
     }
 
     private static void collect(View view, LinkedHashMap<View, String> keys, Set<String> seen) {
