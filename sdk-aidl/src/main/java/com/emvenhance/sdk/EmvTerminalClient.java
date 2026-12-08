@@ -42,7 +42,11 @@ import java.util.concurrent.atomic.AtomicBoolean;
  */
 public final class EmvTerminalClient implements EmvTerminalClientInterface {
 
-    static final long DEFAULT_BIND_TIMEOUT_MS = 5_000L;
+    /**
+     * Long enough for a cold start of the server app: on PAX A920Pro/A8900 a first bind after
+     * install or process death took 7-8 s (handleBindApplication + MultiDex), so 5 s failed.
+     */
+    static final long DEFAULT_BIND_TIMEOUT_MS = 15_000L;
 
     private static final Object SINGLETON_LOCK = new Object();
     @Nullable
