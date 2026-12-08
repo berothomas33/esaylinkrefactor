@@ -382,6 +382,10 @@ public abstract class PosTerminal {
         private void closeLast(TransactionStep closing) {
             OnlineRequest last = online.isEmpty() ? null : online.get(online.size() - 1);
             if (last != null && last.answer != null && last.answer.isApproved()) {
+                if (!activeCommunication.closesAtHost()) {
+                    noteClosingLeftToCaller(last, closing);
+                    return;
+                }
                 closeAtHost(last, closing);
             }
         }
@@ -394,9 +398,11 @@ public abstract class PosTerminal {
          * a new sale started then must not find the terminal busy.
          */
         private void onEnding() {
-            for (OnlineRequest request : online) {
-                if (!closed(request) && needsReversal(request)) {
-                    closeAtHost(request, TransactionStep.REVERSING);
+            if (activeCommunication.closesAtHost()) {
+                for (OnlineRequest request : online) {
+                    if (!closed(request) && needsReversal(request)) {
+                        closeAtHost(request, TransactionStep.REVERSING);
+                    }
                 }
             }
             current.compareAndSet(this, null);
@@ -443,6 +449,15 @@ public abstract class PosTerminal {
                 return true;
             }
             return false;
+        }
+
+        /** The host conversation belongs to the caller: nothing is sent, only noted in the trace. */
+        private void noteClosingLeftToCaller(OnlineRequest request, TransactionStep closing) {
+            String result = (closing == TransactionStep.ACKNOWLEDGING ? "Acknowledgement" : "Reversal")
+                    + " not sent by the terminal — the calling app closes request "
+                    + request.sent.getAsyncRequestId() + " at its host";
+            EmvLog.d(result);
+            apduTrace().note("HOST", result);
         }
 
         /** One request closed at the host: ACKNOWLEDGING / REVERSING, the call, CLOSING_COMPLETED. */

@@ -121,6 +121,16 @@ public final class ExternalHostSession implements CommunicationBehavior {
         });
     }
 
+    /**
+     * The acceptance app owns the host conversation: it sends its own confirmation / reversal
+     * after {@code startTransaction} / {@code completeTransaction}, so the terminal must neither
+     * acknowledge nor reverse — and must not report an acknowledgement that reaches no host.
+     */
+    @Override
+    public boolean closesAtHost() {
+        return false;
+    }
+
     public boolean isWaitingForCompletion() {
         return waitingForCompletion.get();
     }

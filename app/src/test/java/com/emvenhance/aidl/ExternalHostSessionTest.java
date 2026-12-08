@@ -31,6 +31,20 @@ import org.junit.Test;
 public class ExternalHostSessionTest {
 
     @Test
+    public void terminalLeavesAcknowledgementAndReversalToTheAcceptanceApp() {
+        ExternalHostSession session = new ExternalHostSession(new RecordingCallbacks(), 5_000L);
+
+        assertFalse(session.closesAtHost());
+        assertTrue(new com.emvenhance.core.host.CommunicationBehavior() {
+            @Override
+            public io.reactivex.rxjava3.core.Single<AuthResult> connectToHost(
+                    TransactionConfig config) {
+                return io.reactivex.rxjava3.core.Single.never();
+            }
+        }.closesAtHost());
+    }
+
+    @Test
     public void contactlessCompletesImmediatelyWithoutWaitingForCompleteTransaction() {
         RecordingCallbacks callbacks = new RecordingCallbacks();
         ExternalHostSession session = new ExternalHostSession(callbacks, 5_000L);
