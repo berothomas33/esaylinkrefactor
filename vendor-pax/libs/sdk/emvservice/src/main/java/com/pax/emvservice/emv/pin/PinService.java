@@ -52,6 +52,8 @@ public class PinService {
     private final IPed.IPedInputPinListener listener = new IPed.IPedInputPinListener() {
         @Override
         public void onKeyEvent(EKeyCode eKeyCode) {
+            LogUtils.i(TAG, "PED key event: " + keyKind(eKeyCode.name())
+                    + (pedInputPinListener == null ? " (no listener)" : ""));
             if (pedInputPinListener != null){
                 pedInputPinListener.keyEvent(ConvertUtils.enumValue(PinInputCallback.EKeyCode.class, eKeyCode.name()));
             }
@@ -80,6 +82,8 @@ public class PinService {
                 ped.setKeyboardLayoutLandscape(landscape);//设置密码键盘横向显示。仅支持EPedType.INTERNAL 类型。
             }
 
+            LogUtils.i(TAG, "getPinBlock: the PED waits for the PIN (lengths " + pinLen
+                    + ", timeout " + PIN_TIMEOUT_MS + " ms)");
             byte[] pinBlock = ped.getPinBlock(PosDeviceUtils.INDEX_AES_TPK, pinLen,
                     panBlock.getBytes(), PIN_BLOCK_MODE_ISO9564_4_AES, PIN_TIMEOUT_MS);
             LogUtils.i(TAG, "ISO 9564 format 4 (AES) PIN block, "
@@ -87,6 +91,7 @@ public class PinService {
             return pinBlock;
 
         }catch (PedDevException e) {
+            LogUtils.w(TAG, "getPinBlock ended: PED error " + e.getErrCode() + " " + e.getErrMsg());
             throw new PinException(String.valueOf(e.getErrCode()),e.getErrMsg());
         }
     }
@@ -105,5 +110,10 @@ public class PinService {
         }
         this.pedInputPinListener = pedInputPinListener;
         ped.setInputPinListener(listener);
+    }
+
+    /** A key's kind for the log — never which digit: "KEY_0".."KEY_9" log as DIGIT. */
+    public static String keyKind(String keyName) {
+        return keyName.matches("KEY_[0-9]") ? "DIGIT" : keyName;
     }
 }

@@ -7,6 +7,7 @@ import android.os.ConditionVariable;
 import android.os.SystemClock;
 import android.view.Gravity;
 import android.view.LayoutInflater;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewTreeObserver;
@@ -21,6 +22,7 @@ import com.pax.commonlib.application.BaseApplication;
 import com.pax.bizlib.ped.PedHelper;
 import com.pax.commonlib.utils.LogUtils;
 import com.pax.dal.exceptions.PedDevException;
+import com.pax.emvservice.emv.pin.PinService;
 import com.pax.emvservice.export.pin.PinInputCallback;
 import java.util.LinkedHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -123,6 +125,12 @@ final class PaxPinPad extends AbstractPinPadBehavior
             custom.setContentView(pad);
             custom.setCancelable(false);
             fillCustom(activity, pad);
+            pad.setOnTouchListener((v, event) -> {
+                if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
+                    LogUtils.i(TAG, "custom PIN pad: the app got a touch — the PED is not taking it");
+                }
+                return false;
+            });
             custom.show();
         } catch (RuntimeException e) {
             LogUtils.e(TAG, "custom PIN pad layout not shown — the PED's own keyboard instead", e);
@@ -261,6 +269,7 @@ final class PaxPinPad extends AbstractPinPadBehavior
 
     @Override
     public void onError(String reason) {
+        LogUtils.w(TAG, "PIN entry error: " + reason);
         dismiss();
     }
 
@@ -281,6 +290,7 @@ final class PaxPinPad extends AbstractPinPadBehavior
 
     @Override
     public void keyEvent(PinInputCallback.EKeyCode key) {
+        LogUtils.i(TAG, "key pressed: " + PinService.keyKind(key.name()));
         if (key == PinInputCallback.EKeyCode.KEY_CLEAR) {
             onKeyPressed(PinKey.CLEAR);
         } else if (key == PinInputCallback.EKeyCode.KEY_ENTER) {
@@ -294,21 +304,25 @@ final class PaxPinPad extends AbstractPinPadBehavior
 
     @Override
     public void onInput(int inputLen) {
+        LogUtils.i(TAG, "PIN digits entered: " + inputLen);
         onDigitCountChanged(inputLen);
     }
 
     @Override
     public void onFinish() {
+        LogUtils.i(TAG, "PIN entry finished (ENTER)");
         onFinished();
     }
 
     @Override
     public void onCancel() {
+        LogUtils.i(TAG, "PIN entry cancelled");
         onCancelled();
     }
 
     @Override
     public void onTimeout() {
+        LogUtils.i(TAG, "PIN entry timed out");
         onTimedOut();
     }
 }
