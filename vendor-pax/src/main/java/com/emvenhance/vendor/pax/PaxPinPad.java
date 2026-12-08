@@ -31,6 +31,8 @@ final class PaxPinPad extends AbstractPinPadBehavior
         implements IPinTask.PinCallback, PinInputCallback.NormalCallback {
 
     private final String title;
+    /** The transaction amount in minor units; ≤ 0 hides the amount lines. */
+    private final long amountMinor;
     @Nullable
     private Dialog dialog;
     @Nullable
@@ -38,8 +40,9 @@ final class PaxPinPad extends AbstractPinPadBehavior
 
     private static final String TAG = "PaxPinPad";
 
-    PaxPinPad(String title) {
+    PaxPinPad(String title, long amountMinor) {
         this.title = title;
+        this.amountMinor = amountMinor;
     }
 
     /**
@@ -321,14 +324,23 @@ final class PaxPinPad extends AbstractPinPadBehavior
         });
     }
 
-    /** The prompt, the dots in dialogContainer; the amount lines are hidden (no amount here yet). */
+    /**
+     * The prompt, the amount ("Base Amount" / "255.00", hidden when there is none) and the dots
+     * in dialogContainer.
+     */
     private void fillCustom(Activity activity, View pad) {
         TextView prompt = find(activity, pad, "pin_prompt");
         if (prompt != null) {
             prompt.setText(title);
         }
-        hide(find(activity, pad, "dialog_title"));
-        hide(find(activity, pad, "dialog_description"));
+        TextView amountLabel = find(activity, pad, "dialog_title");
+        TextView amount = find(activity, pad, "dialog_description");
+        if (amountMinor > 0 && amount != null) {
+            amount.setText(formatAmount(amountMinor));     // the label keeps the layout's text
+        } else {
+            hide(amountLabel);
+            hide(amount);
+        }
         View container = find(activity, pad, "dialogContainer");
         if (container instanceof ViewGroup) {
             dots = new TextView(activity);
@@ -345,6 +357,14 @@ final class PaxPinPad extends AbstractPinPadBehavior
     private static <T extends View> T find(Activity activity, View root, String idName) {
         int id = activity.getResources().getIdentifier(idName, "id", activity.getPackageName());
         return id == 0 ? null : (T) root.findViewById(id);
+    }
+
+    /** As the app's card screen (SearchCardFragment): 2 decimals, US grouping — 1,255.00. */
+    static String formatAmount(long amountMinor) {
+        java.text.NumberFormat format = java.text.NumberFormat.getNumberInstance(java.util.Locale.US);
+        format.setMinimumFractionDigits(2);
+        format.setMaximumFractionDigits(2);
+        return format.format(amountMinor / 100.0);
     }
 
     private static void hide(@Nullable View view) {
