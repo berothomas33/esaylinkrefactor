@@ -27,7 +27,7 @@ final class PaxAppSelectDialog extends AbstractAppSelectDialog {
 
     @Override
     protected void show(List<String> labels) {
-        BaseApplication.getAppContext().runOnUiThread(() -> {
+        BaseApplication.postOnUiThread(() -> {
             Activity activity = ActivityStack.getInstance().top();
             if (activity == null || activity.isFinishing()) {
                 onNoScreen();
@@ -44,7 +44,7 @@ final class PaxAppSelectDialog extends AbstractAppSelectDialog {
 
     @Override
     protected void dismiss() {
-        BaseApplication.getAppContext().runOnUiThread(() -> {
+        BaseApplication.postOnUiThread(() -> {
             if (dialog != null) {
                 dialog.dismiss();
                 dialog = null;

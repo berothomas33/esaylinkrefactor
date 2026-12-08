@@ -3,10 +3,6 @@ package com.emvenhance.vendor.pax;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import com.emvenhance.core.param.EmvParams;
-import com.emvenhance.network.EmvParamDownloadClient;
-import com.emvenhance.network.HostHeaders;
-import com.emvenhance.network.onboarding.OnboardingClient;
-import com.emvenhance.network.onboarding.OnboardingState;
 import com.pax.bizentity.db.helper.AmexAidDbHelper;
 import com.pax.bizentity.db.helper.DpasAidDbHelper;
 import com.pax.bizentity.db.helper.EFTAidDbHelper;
@@ -30,7 +26,6 @@ import com.pax.bizentity.entity.clss.paywave.PaywaveAidBean;
 import com.pax.bizentity.entity.clss.pboc.PBOCAidBean;
 import com.pax.bizentity.entity.clss.pure.PureAidBean;
 import com.pax.bizentity.entity.clss.rupay.RupayAidBean;
-import com.pax.commonlib.application.BaseApplication;
 import com.pax.commonlib.utils.ConvertUtils;
 import com.pax.configservice.impl.ConfigInit;
 import com.pax.configservice.impl.EmvParamUpdater;
@@ -38,7 +33,6 @@ import com.pax.emvbase.param.EmvProcessParam;
 import com.pax.emvbase.param.clss.BaseAid;
 import com.pax.emvbase.param.clss.BaseParam;
 import com.pax.emvbase.param.common.Capk;
-import io.reactivex.rxjava3.core.Completable;
 import io.reactivex.rxjava3.core.Single;
 import java.io.File;
 import java.lang.reflect.Array;
@@ -51,8 +45,6 @@ import java.util.Collection;
 import java.util.List;
 
 final class PaxEmvParams implements EmvParams {
-
-    private static final String POS_TYPE = "pax";
 
     private final PaxTerminal terminal;
 
@@ -100,16 +92,9 @@ final class PaxEmvParams implements EmvParams {
 
     @Override
     public Single<String> download() {
-        OnboardingState state = new OnboardingState(BaseApplication.getAppContext());
-        String sn = terminal.serialNumber();
-        return Completable.fromAction(this::refuseWhileBusy)
-                .andThen(new OnboardingClient().ensureValidAccessToken(HostHeaders.build(sn), state))
-                .flatMap(accessToken -> new EmvParamDownloadClient()
-                        .download(HostHeaders.buildAuthenticated(sn, accessToken), POS_TYPE))
-                .map(zip -> {
-                    refuseWhileBusy();
-                    return EmvParamUpdater.applyFromZip(zip).summarize();
-                });
+        return Single.error(new UnsupportedOperationException(
+                "EMV parameter download is not available in the in-process library build; "
+                        + "apply parameters from a folder or zip instead"));
     }
 
     @Override

@@ -33,7 +33,6 @@ dependencies {
     // api: VendorApplication extends its BaseApplication, so the app needs it to compile
     // EmvEnhanceApp. Nothing else of the PAX SDK reaches the app.
     api project(':vendor-pax:libs:sdk:commonutils')
-    implementation project(':network')
     implementation project(':vendor-pax:libs:ours:emvflow')
     implementation project(':vendor-pax:libs:sdk:emvservice')
     implementation project(':vendor-pax:libs:ours:bizentity')
@@ -43,4 +42,6 @@ dependencies {
     implementation "androidx.appcompat:appcompat:$rootProject.androidAppcompat"
 
     testImplementation "junit:junit:$rootProject.junit"
+    compileOnly files(rootProject.file("vendor-pax/libs/sdk/poslib/libs/neptuneLiteApi_V4_27_00_20260519.jar"))
+
 }

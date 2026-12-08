@@ -40,7 +40,7 @@ public class DeviceUtils {
         PowerManager pm = (PowerManager) BaseApplication.getAppContext().getSystemService(Context.POWER_SERVICE);
         @SuppressLint("InvalidWakeLockTag") final PowerManager.WakeLock wl = pm.newWakeLock(PowerManager.ACQUIRE_CAUSES_WAKEUP | PowerManager.SCREEN_BRIGHT_WAKE_LOCK, "bright");
         wl.acquire();
-        BaseApplication.getAppContext().runOnUiThreadDelay(new Runnable() {
+        BaseApplication.postOnUiThreadDelayed(new Runnable() {
             @Override
             public void run() {
                 wl.release();

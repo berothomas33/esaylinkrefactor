@@ -5,7 +5,6 @@ import com.emvenhance.core.host.CommunicationBehavior;
 import com.emvenhance.core.host.PrinterBehavior;
 import com.emvenhance.core.param.EmvParams;
 import com.emvenhance.core.terminal.PosTerminal;
-import com.emvenhance.network.SaleCommunicationBehavior;
 import com.emvenhance.settings.PinBypassSettings;
 import com.pax.commonlib.application.BaseApplication;
 import com.pax.commonlib.utils.LogUtils;
@@ -20,7 +19,7 @@ public class PaxTerminal extends PosTerminal {
 
     public PaxTerminal() {
         this(new PaxKernel(),
-                new SaleCommunicationBehavior(BaseApplication.getAppContext(), ModelInfo.getInstance().getSN()),
+                new UnsupportedHostCommunication(),
                 new PaxPrinter());
     }
 

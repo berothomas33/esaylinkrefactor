@@ -31,7 +31,7 @@ final class PaxPinPad extends AbstractPinPadBehavior
     @Override
     public void showForOnlinePin() {
         ConditionVariable cv = new ConditionVariable();
-        BaseApplication.getAppContext().runOnUiThread(() -> {
+        BaseApplication.postOnUiThread(() -> {
             createDialog();
             cv.open();
         });
@@ -44,7 +44,7 @@ final class PaxPinPad extends AbstractPinPadBehavior
 
     @Override
     public void showForOfflinePin() {
-        BaseApplication.getAppContext().runOnUiThread(this::createDialog);
+        BaseApplication.postOnUiThread(this::createDialog);
     }
 
     private void createDialog() {
@@ -65,7 +65,7 @@ final class PaxPinPad extends AbstractPinPadBehavior
 
     @Override
     public void dismiss() {
-        BaseApplication.getAppContext().runOnUiThread(() -> {
+        BaseApplication.postOnUiThread(() -> {
             if (dialog != null) {
                 dialog.dismiss();
                 dialog = null;
@@ -75,7 +75,7 @@ final class PaxPinPad extends AbstractPinPadBehavior
 
     @Override
     protected void onDigitCountChanged(int count) {
-        BaseApplication.getAppContext().runOnUiThread(() -> {
+        BaseApplication.postOnUiThread(() -> {
             if (dots == null) {
                 return;
             }
