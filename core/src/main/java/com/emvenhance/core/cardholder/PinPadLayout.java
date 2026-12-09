@@ -3,12 +3,12 @@ package com.emvenhance.core.cardholder;
 import androidx.annotation.LayoutRes;
 
 /**
- * The custom PIN pad layout, handed from the app to the vendor. The layout lives in the app
- * module (its R is not visible to the vendor modules); the app sets it once at start-up,
- * before {@code TerminalFactory.create}, and a vendor that can draw its own PIN pad (PAX:
- * {@code PaxPinPad}) inflates it. Same seam as {@code OnboardingState.useMasterKey}.
+ * An optional override of the custom PIN pad layout, handed from the app to the vendor. A vendor
+ * that can draw its own PIN pad ships a default (PAX: vendor-pax's general_input_dialog, inflated
+ * by {@code PaxPinPad}); an app that wants a different pad sets its layout once at start-up,
+ * before {@code TerminalFactory.create}. Same seam as {@code OnboardingState.useMasterKey}.
  *
- * <p>0 (never set) = no custom layout: the PED's own keyboard, as before.
+ * <p>0 (never set) = the vendor's own layout.
  */
 public final class PinPadLayout {
 

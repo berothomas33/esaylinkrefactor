@@ -2,7 +2,7 @@
 // so momkn_card_acceptance can consume them as normal AAR dependencies (no server APK).
 //
 // Repo dir:  -PsdkRepoDir=/path/to/repo   (default: <rootDir>/../maven-repo)
-// Version:   -PsdkVersion=1.0.0           (default: 1.0.0)
+// Version:   -PsdkVersion=1.0.0           (default: 1.0.1)
 //
 // Only whitelisted runtime modules are published. :app, :network, :vendor-fake and
 // :vendor-ingenico are deliberately excluded.

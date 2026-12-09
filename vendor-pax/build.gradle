@@ -40,6 +40,9 @@ dependencies {
 
     implementation 'androidx.annotation:annotation:1.7.1'
     implementation "androidx.appcompat:appcompat:$rootProject.androidAppcompat"
+    // The PIN pad layout (res/layout/general_input_dialog.xml)
+    implementation "androidx.constraintlayout:constraintlayout:$rootProject.constraintlayout"
+    implementation 'androidx.cardview:cardview:1.0.0'
 
     testImplementation "junit:junit:$rootProject.junit"
     compileOnly files(rootProject.file("vendor-pax/libs/sdk/poslib/libs/neptuneLiteApi_V4_27_00_20260519.jar"))

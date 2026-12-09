@@ -10,7 +10,8 @@
     - the prompt box fills what is left between the amount and the keys (at most 120dp),
       so on a short screen it shrinks first.
 
-  Lives in app; vendor-pax inflates it through core's PinPadLayout (EmvEnhanceApp hands it over).
+  Lives in vendor-pax (so it ships inside the SDK AAR); PaxPinPad inflates it unless the app
+  hands over its own layout through core's PinPadLayout.
   The android:tag on each key card names the key; CustomPinPadLayout.parse reads the tags
   (digits "0"-"9", CLEAR, ENTER, CANCEL) and hands them to the PED as in PAX's NeptuneLite demo
   (ViewActivity): every digit as "NUM", then ENTER, CLEAR, CANCEL. The PED has no backspace key:

@@ -10,7 +10,7 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Parses the custom PIN pad layout (app: res/layout/general_input_dialog.xml): every view whose
+ * Parses the custom PIN pad layout (vendor-pax: res/layout/general_input_dialog.xml): every view whose
  * android:tag names a key becomes one entry of the map that
  * {@code IPed.setKeyBoardLayout(landscape, LinkedHashMap<View, String>)} takes.
  *

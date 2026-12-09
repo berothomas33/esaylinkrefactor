@@ -47,7 +47,7 @@ ext {
 
     // --- Publishing (see gradle/publish-libraries.gradle) -------------------------------------
     sdkGroup = 'com.emvenhance'
-    sdkVersion = project.findProperty('sdkVersion') ?: '1.0.0'
+    sdkVersion = project.findProperty('sdkVersion') ?: '1.0.1'
     sdkRepoDir = project.findProperty('sdkRepoDir')
             ?: new File("${rootDir}/../maven-repo").absolutePath
 
