@@ -49,9 +49,22 @@ public class PinService {
     private static final String TAG = "PinService";
 
     private PinInputCallback.Callback pedInputPinListener;
+
+    /**
+     * True while the app's own PIN pad layout is with the PED (PaxPinPad after a successful
+     * setKeyBoardLayout, until the pad closes): getEncryptedPinData then leaves the PED's
+     * keyboard layout alone.
+     */
+    private static volatile boolean customKeyboard;
+
+    public static void useCustomKeyboard(boolean on) {
+        customKeyboard = on;
+    }
     private final IPed.IPedInputPinListener listener = new IPed.IPedInputPinListener() {
         @Override
         public void onKeyEvent(EKeyCode eKeyCode) {
+            LogUtils.i(TAG, "PED key event: " + keyKind(eKeyCode.name())
+                    + (pedInputPinListener == null ? " (no listener)" : ""));
             if (pedInputPinListener != null){
                 pedInputPinListener.keyEvent(ConvertUtils.enumValue(PinInputCallback.EKeyCode.class, eKeyCode.name()));
             }
@@ -82,7 +95,10 @@ public class PinService {
             if (ParamHelper.isExternalTypeAPed()){
                 pinLen = "4,12";
             }
-            if (ParamHelper.isInternalPed()){
+            boolean custom = customKeyboard;
+            if (ParamHelper.isInternalPed() && !custom){
+                // Not with the custom keyboard: it would set the PED's own layout again, over the
+                // keys the app handed it (setKeyBoardLayout) — touches then land on invisible keys.
                 ped.setKeyboardLayoutLandscape(landscape);//设置密码键盘横向显示。仅支持EPedType.INTERNAL 类型。
             }
 
@@ -96,6 +112,7 @@ public class PinService {
             return pinBlock;
 
         }catch (PedDevException e) {
+            LogUtils.w(TAG, "getPinBlock ended: PED error " + e.getErrCode() + " " + e.getErrMsg());
             throw new PinException(String.valueOf(e.getErrCode()),e.getErrMsg());
         }
     }
@@ -114,5 +131,10 @@ public class PinService {
         }
         this.pedInputPinListener = pedInputPinListener;
         ped.setInputPinListener(listener);
+    }
+
+    /** A key's kind for the log — never which digit: "KEY_0".."KEY_9" log as DIGIT. */
+    public static String keyKind(String keyName) {
+        return keyName.matches("KEY_[0-9]") ? "DIGIT" : keyName;
     }
 }

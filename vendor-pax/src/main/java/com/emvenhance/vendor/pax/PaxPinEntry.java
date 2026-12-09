@@ -35,11 +35,11 @@ final class PaxPinEntry {
         return pinBypass.isOnlinePinBypassEnabled();
     }
 
-    int enter(PinRequest request, PaxKernelSession tx, Supplier<String> pan) {
-        return enter(request, tx, pan, null, true);
-    }
+//    int enter(PinRequest request, PaxKernelSession tx, Supplier<String> pan) {
+//        return enter(request, tx, pan, null, true);
+//    }
 
-    int enter(PinRequest request, PaxKernelSession tx, Supplier<String> pan,
+    int enter(PinRequest request,long amountMinor, PaxKernelSession tx, Supplier<String> pan,
             @Nullable Byte pinKeyIndex, boolean useAesPinBlock) {
         boolean isOnlinePin = request.online;
         boolean supportPINByPass = request.supportPinBypass;
@@ -51,7 +51,7 @@ final class PaxPinEntry {
             if (tx.activePinPad != null) {
                 tx.activePinPad.dismiss();
             }
-            tx.activePinPad = new PaxPinPad("Enter Offline PIN (" + leftTimes + " left)");
+            tx.activePinPad = new PaxPinPad("Enter Offline PIN (" + leftTimes + " left)", amountMinor);
             tx.activePinPad.showForOfflinePin();
             pinService.setInputPinListener(tx.activePinPad);
             EmvDeviceImpl.getInstance().setPinCallback(tx.activePinPad);
@@ -62,7 +62,7 @@ final class PaxPinEntry {
         tx.lastOnlinePinBlock = null;
 
         PaxPinPad pad = new PaxPinPad(bypassAllowed
-                ? "Enter Online PIN (Enter to skip)" : "Enter Online PIN");
+                ? "Enter Online PIN (Enter to skip)" : "Enter Online PIN", amountMinor);
         tx.activePinPad = pad;
         pad.showForOnlinePin();
         pinService.setInputPinListener(pad);

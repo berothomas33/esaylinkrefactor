@@ -321,12 +321,12 @@ public class PaxEmvBehavior extends AbstractEmvBehavior
 
     @Override
     public int onCardholderVerification(TransactionConfig config, CardPresence card) {
-        return enterPin(tx.pinRequest);
+        return enterPin(tx.pinRequest, config.getAmountMinor());
     }
 
     @Override
     public int onOfflinePinVerification(TransactionConfig config, CardPresence card) {
-        return enterPin(tx.pinRequest);
+        return enterPin(tx.pinRequest, config.getAmountMinor());
     }
 
     @Override
@@ -1364,7 +1364,7 @@ public class PaxEmvBehavior extends AbstractEmvBehavior
                 EmvConstant.ContactCallbackStatus.USER_CANCEL);
     }
 
-    private int enterPin(PinRequest request) {
+    private int enterPin(PinRequest request, long amountMinor) {
         publish(TransactionStepEvent.builder(TransactionStep.CARDHOLDER_VERIFIED)
                 .put(TransactionStepEvent.KEY_ONLINE_PIN, request.online)
                 .put(TransactionStepEvent.KEY_PIN_BYPASS, pinEntry.bypassAllowed(request))
@@ -1372,7 +1372,7 @@ public class PaxEmvBehavior extends AbstractEmvBehavior
                 .build());
         Byte pinKeyIndex = activeConfig != null ? activeConfig.getPinKeyIndex() : null;
         boolean useAes = activeConfig == null || activeConfig.isUseAesPinBlock();
-        return pinEntry.enter(request, tx, () -> {
+        return pinEntry.enter(request,amountMinor, tx, () -> {
             if (activeCard == null) {
                 return lastContactlessPan != null ? lastContactlessPan : "";
             }
