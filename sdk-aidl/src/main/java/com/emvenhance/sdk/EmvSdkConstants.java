@@ -1,19 +1,12 @@
 package com.emvenhance.sdk;
 
 /**
- * Shared constants for binding to the EMV terminal AIDL service.
+ * Shared constants of the in-process EMV terminal API.
  */
 public final class EmvSdkConstants {
 
     private EmvSdkConstants() {
     }
-
-    /** Intent action exported by the EMV terminal server Service. */
-    public static final String SERVICE_ACTION = "com.emvenhance.sdk.ACTION_EMV_TERMINAL_SERVICE";
-
-    /** Signature-level permission required to bind to the EMV terminal service. */
-    public static final String PERMISSION_USE_SERVICE =
-            "com.emvenhance.sdk.permission.USE_EMV_TERMINAL_SERVICE";
 
     /** Processing code for standard purchase / sale. */
     public static final String PROC_CODE_SALE = "00";

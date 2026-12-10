@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="easylink_search_card_waiting">Starting transaction…</string>
+    <string name="easylink_search_card_subtitle">Accepted payment methods</string>
+    <string name="easylink_label_amount_due">Amount due</string>
+    <string name="easylink_method_magstripe_title">Swipe magnetic card</string>
+    <string name="easylink_method_magstripe_subtitle">Swipe the card through the reader</string>
+    <string name="easylink_method_chip_title">Insert chip card</string>
+    <string name="easylink_method_chip_subtitle">Insert the card into the slot</string>
+    <string name="easylink_method_contactless_title">Tap wireless card</string>
+    <string name="easylink_method_contactless_subtitle">Hold the card near the reader</string>
+    <string name="easylink_action_cancel">Cancel</string>
+</resources>

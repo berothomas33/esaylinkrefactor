@@ -1,11 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- Foreground cardholder prompt shown while the in-process terminal is reading a card. -->
+    <!-- The card search screen shown while the in-process terminal reads a card. -->
     <application>
         <activity
-            android:name="com.emvenhance.orchestration.AidlTransactionActivity"
+            android:name="com.emvenhance.orchestration.CardSearchActivity"
             android:exported="false"
-            android:launchMode="singleTop" />
+            android:launchMode="singleTop"
+            android:theme="@android:style/Theme.Material.Light.NoActionBar" />
     </application>
 </manifest>

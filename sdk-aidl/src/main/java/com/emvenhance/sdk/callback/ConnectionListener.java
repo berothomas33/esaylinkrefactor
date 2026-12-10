@@ -1,7 +1,8 @@
 package com.emvenhance.sdk.callback;
 
 /**
- * Optional listener for observing AIDL service connection lifecycle events.
+ * Kept so existing {@code connect(listener)} calls still compile: in-process, {@code onConnected()}
+ * is called at once and the terminal never disconnects on its own.
  */
 public interface ConnectionListener {
 

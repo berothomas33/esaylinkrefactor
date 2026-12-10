@@ -30,13 +30,10 @@ import java.io.IOException;
 import java.util.Locale;
 
 /**
- * In-process implementation of {@link EmvTerminalClientInterface}.
- *
- * <p>This is the port of the old {@code EmvTerminalService} AIDL stub: instead of receiving
- * parcelable calls over Binder, the integrating app calls this class directly through
- * {@link com.emvenhance.sdk.EmvTerminalClient#getInstance(Context)}. The transaction lifecycle is
- * unchanged — chip pauses at {@code ONLINE_AUTHORIZATION} until {@link #completeTransaction}, while
- * contactless / magstripe release immediately.
+ * In-process implementation of {@link EmvTerminalClientInterface}: the host app calls it through
+ * {@link com.emvenhance.sdk.EmvTerminalClient#getInstance(Context)}. Chip pauses at
+ * {@code ONLINE_AUTHORIZATION} until {@link #completeTransaction}; contactless / magstripe release
+ * immediately. While the card is read, {@link CardSearchActivity} is on screen.
  */
 public final class InProcessTerminalClient implements EmvTerminalClientInterface {
 
@@ -82,9 +79,6 @@ public final class InProcessTerminalClient implements EmvTerminalClientInterface
         ExternalHostSession session = new ExternalHostSession(new ExternalHostSession.Callbacks() {
             @Override
             public void onStep(@NonNull String step, @Nullable String message) {
-                if (message != null && !message.isEmpty()) {
-                    AidlUiHost.updateMessage(message);
-                }
                 callback.onStep(step, message);
             }
 
@@ -100,30 +94,28 @@ public final class InProcessTerminalClient implements EmvTerminalClientInterface
 
             @Override
             public void onUiDismiss() {
-                AidlUiHost.finishSession();
+                CardSearchUi.finish();
             }
         });
 
-        String title = config.getType().getLabel();
         String amountDisplay = config.getType() == TransactionType.SINGLE_TAP_PIN
                 ? null : formatAmount(config.getAmountMinor());
-        AidlUiHost.beginSession(title, "Starting transaction...",
+        CardSearchUi.begin(amountDisplay, config.getType().getLabel(),
                 () -> cancelActiveSession("Cancelled by user"));
-        AidlTransactionActivity.launch(appContext, title, amountDisplay,
-                "Starting transaction...");
+        CardSearchActivity.launch(appContext);
 
         PosTerminal.Transaction tx;
         try {
             tx = terminal.startTransaction(config, session);
         } catch (TerminalBusyException busy) {
             SdkLog.w("server.startTransaction(): terminal busy");
-            AidlUiHost.finishSession();
+            CardSearchUi.finish();
             deliverTxFailure(callback, ResultCode.TERMINAL_BUSY,
                     "Terminal is busy with another transaction");
             return;
         } catch (RuntimeException e) {
             SdkLog.e("server.startTransaction(): failed to start", e);
-            AidlUiHost.finishSession();
+            CardSearchUi.finish();
             deliverTxFailure(callback, ResultCode.TRANSACTION_FAILED,
                     e.getMessage() != null ? e.getMessage() : "Failed to start transaction");
             return;
@@ -136,6 +128,7 @@ public final class InProcessTerminalClient implements EmvTerminalClientInterface
 
         tx.steps().subscribe(
                 event -> {
+                    CardSearchUi.onStep(event);
                     session.onTransactionStep(event);
                     if (event.getStep().isEnd()) {
                         clearSession(created);
@@ -144,7 +137,7 @@ public final class InProcessTerminalClient implements EmvTerminalClientInterface
                 error -> {
                     SdkLog.e("server: transaction stream error", error);
                     clearSession(created);
-                    AidlUiHost.finishSession();
+                    CardSearchUi.finish();
                     deliverTxFailure(callback, ResultCode.TRANSACTION_FAILED,
                             error.getMessage() != null ? error.getMessage() : "Transaction error");
                 });
@@ -281,7 +274,7 @@ public final class InProcessTerminalClient implements EmvTerminalClientInterface
             current.session.cancelPendingCompletion(reason);
             current.transaction.cancel();
         }
-        AidlUiHost.finishSession();
+        CardSearchUi.finish();
     }
 
     private void clearSession(ActiveSession target) {

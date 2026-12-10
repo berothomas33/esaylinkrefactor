@@ -10,8 +10,8 @@ import com.emvenhance.sdk.dto.TransRequest;
 import com.emvenhance.sdk.dto.UpdateParameterRequest;
 
 /**
- * Public client-side API for external POS apps (e.g. {@code momkn_card_acceptance}) binding to
- * the EMV terminal AIDL service.
+ * The EMV terminal API the host app (e.g. {@code momkn_card_acceptance}) calls in its own
+ * process. Get it from {@link EmvTerminalClient#getInstance(android.content.Context)}.
  */
 public interface EmvTerminalClientInterface {
 
@@ -27,9 +27,12 @@ public interface EmvTerminalClientInterface {
 
     boolean isTerminalBusy();
 
+    /** Always {@code true}: the terminal runs in the host's process. Kept for existing callers. */
     boolean isConnected();
 
+    /** Calls {@code onConnected()} at once: there is nothing to bind. Kept for existing callers. */
     void connect(@Nullable ConnectionListener listener);
 
+    /** Cancels any active transaction and pending parameter jobs. */
     void disconnect();
 }

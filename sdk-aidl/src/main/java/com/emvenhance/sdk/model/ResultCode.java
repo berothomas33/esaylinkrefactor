@@ -17,7 +17,7 @@ public final class ResultCode {
     /** Malformed or invalid request parameter. */
     public static final String INVALID_REQUEST = "702";
 
-    /** Service APK is not installed or failed to bind in time. */
+    /** Was: the server APK could not be bound. Never returned in-process; kept so host code still compiles. */
     public static final String SERVICE_NOT_CONNECTED = "704";
 
     /** Another transaction is already running on the terminal. */
@@ -26,7 +26,7 @@ public final class ResultCode {
     /** Transaction was cancelled by the cardholder or caller. */
     public static final String CANCELLED = "706";
 
-    /** IPC / RemoteException failure while talking to the terminal service. */
+    /** Was: a Binder failure. Never returned in-process; kept so host code still compiles. */
     public static final String REMOTE_ERROR = "707";
 
     /** No active pending chip transaction found for {@code completeTransaction}. */
@@ -38,6 +38,6 @@ public final class ResultCode {
     /** EMV parameter update failed. */
     public static final String PARAM_UPDATE_FAILED = "710";
 
-    /** Caller is not authorized to access the terminal service. */
+    /** Was: the caller lacked the service permission. Never returned in-process; kept so host code still compiles. */
     public static final String UNAUTHORIZED_CALLER = "711";
 }

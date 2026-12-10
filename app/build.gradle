@@ -116,7 +116,6 @@ android {
     buildFeatures {
         viewBinding true
         buildConfig true
-        aidl true
     }
 
     packaging {
@@ -142,7 +141,6 @@ dependencies {
     coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.5'
 
     implementation project(':core')
-    implementation project(':sdk-aidl')
     implementation project(':network')
 
     // Each vendor is its own module: its code can't reach the app, and the app reaches it only

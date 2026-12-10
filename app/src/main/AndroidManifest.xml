@@ -11,12 +11,6 @@
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" />
     <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
 
-    <!-- Signature-level permission restricting AIDL service binding to apps signed with the
-         same certificate (e.g. momkn_card_acceptance). -->
-    <permission
-        android:name="com.emvenhance.sdk.permission.USE_EMV_TERMINAL_SERVICE"
-        android:protectionLevel="signature" />
-
     <application
         android:name=".EmvEnhanceApp"
         android:allowBackup="true"

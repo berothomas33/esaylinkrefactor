@@ -1,8 +1,9 @@
 # EMV SDK as one AAR: build, rebuild, and integrate with `momkn_card_acceptance`
 
 > Branches: easylinkreplacement `transactionStepObsrever_rki_aidl`, momkn_card_acceptance
-> `feature/develop_rki_pilot_a8900_replacement` (2026-12-08). This replaces the server-APK setup in
-> [Integration-Guide-MomknCardAcceptance.md](Integration-Guide-MomknCardAcceptance.md).
+> `feature/develop_rki_pilot_a8900_replacement` (2026-12-08). This replaces the server-APK setup;
+> since `transactionStepObsrever_rki_aar_sdk` (2026-12-10) the APK-only code (the `.aidl` files, the
+> binding client, the service permission) is gone from the SDK too.
 
 ## Quick answers
 
@@ -57,7 +58,7 @@ Inside the AAR:
 | `libs/*.jar` | Every other module's classes, the PAX kernel jars (EMV, MC, VISA/WAVE, AE, JCB, DPAS, PURE, MIR, RuPay, QPBOC, EFT…), the GL*/BaseLink jars, and `sdk-r-shims.jar` |
 | `jni/armeabi`, `jni/armeabi-v7a` | Kernel and device `.so` files (`libF_*`, `libJNI_*`, `libDCL`, `libDeviceConfig`…) |
 | `res/`, `assets/` | Transaction screen layout, PAX strings and arrays, bizentity database assets |
-| `AndroidManifest.xml` | `AidlTransactionActivity`, PAX hardware permissions (ICC, PICC, MAGCARD, PED, PRINTER), bluetooth and network-state permissions |
+| `AndroidManifest.xml` | `CardSearchActivity`, PAX hardware permissions (ICC, PICC, MAGCARD, PED, PRINTER), bluetooth and network-state permissions |
 | `proguard.txt` | Keep rules for the host's R8 (PAX, GreenDAO, SQLCipher, JNI) |
 
 **Not inside, on purpose:**
@@ -239,14 +240,14 @@ EmvTerminalClientInterface client = EmvTerminalClient.getInstance(context);
 |---|---|
 | `connect(listener)` | Calls `onConnected()` right away; there is no binding any more. Still safe to call. |
 | `isConnected()` | Always `true`. |
-| `startTransaction(req, cb)` | Opens `AidlTransactionActivity` (the cardholder prompt), runs the card. **Chip:** `cb.onSuccess` delivers the online request (ARQC data) and the transaction **waits** at `ONLINE_AUTHORIZATION`. **Contactless/magstripe:** the result comes back straight away. `cb.onStep(step, msg)` reports progress. |
+| `startTransaction(req, cb)` | Opens `CardSearchActivity` (the card search screen: amount, swipe / insert / tap, the current step, a retry prompt, Cancel), runs the card; the screen closes when the card data is handed over. **Chip:** `cb.onSuccess` delivers the online request (ARQC data) and the transaction **waits** at `ONLINE_AUTHORIZATION`. **Contactless/magstripe:** the result comes back straight away. `cb.onStep(step, msg)` reports progress. |
 | `completeTransaction(req, cb)` | Chip only: send the host's result (auth result, response code, field 55) to finish the 2nd GENERATE AC. Without a waiting chip transaction you get `708 NO_PENDING_TRANSACTION`. |
 | `cancelTransaction()` | Cancels the active transaction and closes the screen. |
 | `isTerminalBusy()` | `true` while a transaction runs. |
 | `updateParameterFiles(req, cb)` | Applies EMV/CLSS parameters from a zip `ParcelFileDescriptor` or a folder path, on a background thread. Downloading from the host is **not** done by the SDK; acceptance downloads the zip itself. |
 | `disconnect()` | Cancels any active transaction and pending parameter jobs. |
 
-**Threading:** callbacks are **not** guaranteed to arrive on the main thread (AIDL callbacks didn't either). Post to the UI thread before touching views.
+**Threading:** callbacks are **not** guaranteed to arrive on the main thread. Post to the UI thread before touching views.
 
 **Result codes** (`com.emvenhance.sdk.model.ResultCode`):
 
@@ -317,7 +318,8 @@ Device checks on a PAX terminal (open as of 2026-12-08):
 | R8: other `Missing class …` | Add a `-dontwarn`/`-keep` to `emv-orchestration/consumer-rules.pro`, rebuild the AAR, and check the release build again. |
 | `Duplicate class …` at build time | Two SDK AARs are in `app/libs` (an old version left behind), or acceptance still depends on `sdk_aidl_debug_sign.aar` or the Maven coordinate. |
 | `NoClassDefFoundError: com/pax/neptunelite/...` | `neptuneLiteApi_V4_27…jar` is missing from acceptance's `app/libs`/dependencies. |
-| `NullPointerException` deep in PAX (`getAppContext()` null) | `EmvOrchestration.init(this)` wasn't called, or was called after the first `getInstance()`. |
+| `IllegalStateException: EMV terminal not initialised` from `getInstance()` | `EmvOrchestration.init(this)` wasn't called before the first `getInstance()`. |
+| `NullPointerException` deep in PAX (`getAppContext()` null) | `EmvOrchestration.init(this)` wasn't called first. |
 | `UnsatisfiedLinkError` for `libF_*`/`libJNI_*` | The APK is missing `armeabi-v7a` libs, or an `arm64-v8a` folder appeared. Check `abiFilters "armeabi-v7a"`. |
 | Warning `2 files found for path lib/armeabi-v7a/libDCL.so` (and 4 others) | Acceptance's own `app/src/main/jniLibs` has the same 5 libs as the AAR. They are byte-identical, so it is harmless. Delete acceptance's copies to silence it. |
 | `UnsupportedOperationException: EMV parameter download is not available…` | Something called `EmvParams.download()`. The SDK doesn't talk to the host; download the zip in acceptance and pass it to `updateParameterFiles`. |

@@ -1,5 +1,4 @@
-# Keep AIDL interfaces, stubs, and Parcelable DTOs intact for IPC across APKs
--keep class com.emvenhance.sdk.aidl.** { *; }
+# Keep the public API and its Parcelable DTOs intact: the host app calls them by name.
 -keep class com.emvenhance.sdk.dto.** { *; }
 -keep class com.emvenhance.sdk.model.** { *; }
 -keep class com.emvenhance.sdk.callback.** { *; }

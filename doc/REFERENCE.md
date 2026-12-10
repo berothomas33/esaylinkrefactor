@@ -16,7 +16,7 @@
 7. [Threads](#7-threads)
 8. [When you change something](#8-when-you-change-something)
 9. [The difference with paxEmvBehaviorSplit](#9-the-difference-with-paxemvbehaviorsplit)
-10. [The AIDL server (external host)](#10-the-aidl-server-external-host)
+10. [The in-process SDK (external host)](#10-the-in-process-sdk-external-host)
 
 ---
 
@@ -437,38 +437,29 @@ The older branch (`paxEmvBehaviorSplit` / `-tests`) works the same way, with:
 | The issuer step builds the PAX answer from `bankAnswer()`; no second announcement | `tx.issuerResponse`; a second announcement in `onlineDenied` / `onlineCardDenied` |
 | The network as plain steps, `callTimeout` 45 s, synchronous adapter, `closeAtHost` 60 s | An Rx chain (`flatMap`), no `callTimeout`, `closeAtHost` 15 s |
 
-## 10. The AIDL server (external host)
+## 10. The in-process SDK (external host)
 
-> Written from branch **`transactionStepObsrever_rki_aidl`** (2026-12-08, `0ae0fe6`). The drawing: `doc/AIDL-Flow.png` (source `doc/AIDL-Flow.svg`).
+> Written from branch **`transactionStepObsrever_rki_aar_sdk`** (2026-12-10). The SDK runs inside `momkn_card_acceptance`'s own process, shipped as one AAR; there is no server APK and no Binder.
 
-![AIDL server flow](AIDL-Flow.png)
-
-The server APK is a drop-in EasyLink replacement for `momkn_card_acceptance`. The client owns the host conversation; the terminal runs the card and hands the online request back over the binder.
+The client (acceptance) owns the host conversation; the terminal runs the card and hands the online request back through a callback.
 
 | What | Where |
 |---|---|
-| The AIDL contract (`startTransaction`, `completeTransaction`, `updateParameterFiles`, `cancelTransaction`, `isTerminalBusy`) | `sdk-aidl/src/main/aidl/.../IEmvTerminalService.aidl`, `ITransactionCallback.aidl` (oneway) |
-| The client (bind, in-flight calls) | `sdk-aidl/.../EmvTerminalClient.java` |
-| The exported service | `app/.../aidl/EmvTerminalService.java` (permission `com.emvenhance.sdk.permission.USE_EMV_TERMINAL_SERVICE`) |
-| The per-sale "bank" that is really the client | `app/.../aidl/ExternalHostSession.java` (a `CommunicationBehavior`) |
-| DTO ↔ core | `app/.../aidl/AidlMapper.java` |
-| The screen | `AidlTransactionActivity`, `AidlUiHost` |
+| The API (`startTransaction`, `completeTransaction`, `updateParameterFiles`, `cancelTransaction`, `isTerminalBusy`) | `sdk-aidl/.../EmvTerminalClientInterface.java`, DTOs in `sdk-aidl/.../dto` |
+| The entry point | `EmvTerminalClient.getInstance(context)`: the client `EmvOrchestration.init(app)` installed; without `init` it throws `IllegalStateException` |
+| The implementation | `emv-orchestration/.../InProcessTerminalClient.java` (over `PosTerminal`) |
+| The per-sale "bank" that is really the client | `emv-orchestration/.../ExternalHostSession.java` (a `CommunicationBehavior`) |
+| DTO ↔ core | `emv-orchestration/.../AidlMapper.java` |
+| The screen | `CardSearchActivity`, fed by `CardSearchUi` |
 
-### Bind
+### `startTransaction(TransRequest, TransactionCallback)`
 
-1. The client calls `EmvTerminalClient.connect()`. `bind()` resolves action `com.emvenhance.sdk.ACTION_EMV_TERMINAL_SERVICE`, binds an explicit intent, waits up to 15 s (`DEFAULT_BIND_TIMEOUT_MS`).
-2. `EmvTerminalService.onBind()` returns the `IEmvTerminalService.Stub`.
-3. Each client call is an in-flight handler; if the binder dies, the client fails it locally.
-
-### `startTransaction(TransRequest, ITransactionCallback)`
-
-1. **Guards:** null callback → ignored; no permission → `UNAUTHORIZED_CALLER`; null request → `INVALID_REQUEST`.
+1. **Guards:** null request → `INVALID_REQUEST`.
 2. **Map:** `AidlMapper.toTransactionConfig` — amount → `amountMinor` (bad → `INVALID_AMOUNT`); processing code → type (`03` SINGLE_TAP_PIN, `20`/`09` REFUND, `01` CASH_IN, else SALE); entry-mode mask, tag list, PIN key index, AES PIN block, reference number, currency.
 3. **Session:** a new `ExternalHostSession` is the sale's `CommunicationBehavior`.
-4. **Screen:** `AidlUiHost.beginSession` + `AidlTransactionActivity.launch` (its cancel → `cancelActiveSession`).
+4. **Screen:** `CardSearchUi.begin` + `CardSearchActivity.launch` (its Cancel → `cancelActiveSession`). The screen is also the Activity PAX needs on top for the PIN pad and the application list.
 5. **Start:** `terminal.startTransaction(config, session)` → `PosTerminal.startTransaction` takes the busy lock (`current`; held → `TERMINAL_BUSY`) and publishes `TRANSACTION_STARTED`.
-6. **Watch the client:** the active session is kept and `linkToDeath` is set on the client's binder; the client dies → `cancelActiveSession("Client process disconnected")`.
-7. **Steps:** `tx.steps()` → `session.onTransactionStep(event)`; at the end, `clearSession`.
+6. **Steps:** `tx.steps()` → `CardSearchUi.onStep(event)` (banner, swipe / insert / tap shown until a card is detected, retry prompt) and `session.onTransactionStep(event)`; at the end, `clearSession`.
 
 ### The card (same as any sale — §3, §4)
 
@@ -481,7 +472,7 @@ The server APK is a drop-in EasyLink replacement for `momkn_card_acceptance`. Th
 11. `PosTerminal.sendToBank`: `ONLINE_REQUIRED`, `ONLINE_PROCESSING`, a request id, then `session.connectToHost(sent)` — blocking, 90 s cap.
 12. `ExternalHostSession.connectToHost`:
     - `AidlMapper.toTransResponse(config)` → `TransResponse` (F55, PAN, tracks, PIN block, AID, TVR, TSI, ATC, ARQC, card type, PIN mode, tag-list values).
-    - `deliverStartSuccess`: screen dismissed, **`callback.onSuccess(TransResponse)`** — the answer to `startTransaction`.
+    - `deliverStartSuccess`: the card search screen closes, **`callback.onSuccess(TransResponse)`** — the answer to `startTransaction`.
     - **Chip (INSERT):** `waitingForCompletion`, then waits on `completionLatch` up to **85 s** (no answer → online failed).
     - **CLSS / MAG / Single Tap PIN:** returns `AuthResult.approved("", "00", null, null)` at once; the sale ends and the terminal is free without `completeTransaction`.
 
@@ -500,12 +491,12 @@ The server APK is a drop-in EasyLink replacement for `momkn_card_acceptance`. Th
 19. `ExternalHostSession.onTransactionEnded`:
     - `onSuccess` never sent (failed / cancelled before online) → start callback `onFailure(CANCELLED | TRANSACTION_FAILED)`.
     - Chip after completion → complete callback: `COMPLETED` + approved → `onSuccess(SUCCESS, ONLINE_APPROVED)`; `COMPLETED` + declined → `onSuccess(TRANSACTION_FAILED, ONLINE_DENIED)`; error / cancel → `onFailure`.
-20. `EmvTerminalService` clears the session and unlinks the death recipient.
+20. `InProcessTerminalClient` clears the session.
 
 ### Beside the sale
 
 - **Steps to the client:** each `TransactionStep` → `callback.onStep(name, message)` (and the screen) **until** `onSuccess`; none after.
-- **Cancel:** `cancelTransaction()`, the screen's cancel, or the client's death → `cancelActiveSession`: `cancelPendingCompletion` (a waiting chip sale gets decline `17`) + `transaction.cancel()` → `CANCELLING` → `CANCELLED`.
+- **Cancel:** `cancelTransaction()`, `disconnect()` or the screen's Cancel → `cancelActiveSession`: `cancelPendingCompletion` (a waiting chip sale gets decline `17`) + `transaction.cancel()` → `CANCELLING` → `CANCELLED`.
 - **Timeouts:** 85 s for `completeTransaction` (session); 90 s for the online call (`onlineTimeoutMs`).
 - **`updateParameterFiles`:** `emvParams().applyFromZip` / `applyFromFolder` on the IO scheduler → `onUpdateDone` / `onFailed`.
 - **`isTerminalBusy`:** `PosTerminal.isBusy()` (the busy lock).
