@@ -445,7 +445,7 @@ The client (acceptance) owns the host conversation; the terminal runs the card a
 
 | What | Where |
 |---|---|
-| The API (`startTransaction`, `completeTransaction`, `updateParameterFiles`, `cancelTransaction`, `isTerminalBusy`) | `sdk-aidl/.../EmvTerminalClientInterface.java`, DTOs in `sdk-aidl/.../dto` |
+| The API (`startTransaction`, `completeTransaction`, `updateParameterFiles`, `cancelTransaction`, `isTerminalBusy`) | `emv-orchestration/.../sdk/EmvTerminalClientInterface.java`, DTOs in `emv-orchestration/.../sdk/dto` |
 | The entry point | `EmvTerminalClient.getInstance(context)`: the client `EmvOrchestration.init(app)` installed; without `init` it throws `IllegalStateException` |
 | The implementation | `emv-orchestration/.../InProcessTerminalClient.java` (over `PosTerminal`) |
 | The per-sale "bank" that is really the client | `emv-orchestration/.../ExternalHostSession.java` (a `CommunicationBehavior`) |
@@ -496,7 +496,7 @@ The client (acceptance) owns the host conversation; the terminal runs the card a
 ### Beside the sale
 
 - **Steps to the client:** each `TransactionStep` → `callback.onStep(name, message)` (and the screen) **until** `onSuccess`; none after.
-- **Cancel:** `cancelTransaction()`, `disconnect()` or the screen's Cancel → `cancelActiveSession`: `cancelPendingCompletion` (a waiting chip sale gets decline `17`) + `transaction.cancel()` → `CANCELLING` → `CANCELLED`.
+- **Cancel:** `cancelTransaction()` or the screen's Cancel → `cancelActiveSession`: `cancelPendingCompletion` (a waiting chip sale gets decline `17`) + `transaction.cancel()` → `CANCELLING` → `CANCELLED`.
 - **Timeouts:** 85 s for `completeTransaction` (session); 90 s for the online call (`onlineTimeoutMs`).
 - **`updateParameterFiles`:** `emvParams().applyFromZip` / `applyFromFolder` on the IO scheduler → `onUpdateDone` / `onFailed`.
 - **`isTerminalBusy`:** `PosTerminal.isBusy()` (the busy lock).

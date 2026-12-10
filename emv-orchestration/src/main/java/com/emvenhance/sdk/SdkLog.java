@@ -5,7 +5,7 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
 /**
- * Shared logger for both the {@code :sdk-aidl} client and server AIDL bridge.
+ * Logger for the public API and the in-process glue.
  * Uses the SDK package name ({@value #TAG}) as the single logcat tag so callers only pass messages.
  */
 public final class SdkLog {

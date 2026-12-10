@@ -3,7 +3,9 @@
 > Branches: easylinkreplacement `transactionStepObsrever_rki_aidl`, momkn_card_acceptance
 > `feature/develop_rki_pilot_a8900_replacement` (2026-12-08). This replaces the server-APK setup;
 > since `transactionStepObsrever_rki_aar_sdk` (2026-12-10) the APK-only code (the `.aidl` files, the
-> binding client, the service permission) is gone from the SDK too.
+> binding client, the service permission) is gone from the SDK too. The `:sdk-aidl` module is gone as well: its API
+> (`com.emvenhance.sdk`, same package) is inside `emv-orchestration`, and `connect` / `isConnected` /
+> `disconnect` were removed.
 
 ## Quick answers
 
@@ -46,7 +48,7 @@ momkn_card_acceptance
 
 | Group | Modules |
 |---|---|
-| Ours | `core`, `sdk-aidl` (the client API and DTOs), `emv-orchestration` (in-process client and the transaction screen), `vendor-pax` |
+| Ours | `core`, `emv-orchestration` (the client API and DTOs in `com.emvenhance.sdk`, the in-process client and the card search screen), `vendor-pax` |
 | PAX SDK | `emvbase`, `emvlib`, `emvlib:base`, `emvlib:dpas`, `emvservice`, `commonutils`, `poslib`, `bizlib` |
 | Ours, PAX-only | `emvflow`, `bizentity` |
 
@@ -238,14 +240,11 @@ EmvTerminalClientInterface client = EmvTerminalClient.getInstance(context);
 
 | Method | In-process behaviour |
 |---|---|
-| `connect(listener)` | Calls `onConnected()` right away; there is no binding any more. Still safe to call. |
-| `isConnected()` | Always `true`. |
 | `startTransaction(req, cb)` | Opens `CardSearchActivity` (the card search screen: amount, swipe / insert / tap, the current step, a retry prompt, Cancel), runs the card; the screen closes when the card data is handed over. **Chip:** `cb.onSuccess` delivers the online request (ARQC data) and the transaction **waits** at `ONLINE_AUTHORIZATION`. **Contactless/magstripe:** the result comes back straight away. `cb.onStep(step, msg)` reports progress. |
 | `completeTransaction(req, cb)` | Chip only: send the host's result (auth result, response code, field 55) to finish the 2nd GENERATE AC. Without a waiting chip transaction you get `708 NO_PENDING_TRANSACTION`. |
 | `cancelTransaction()` | Cancels the active transaction and closes the screen. |
 | `isTerminalBusy()` | `true` while a transaction runs. |
 | `updateParameterFiles(req, cb)` | Applies EMV/CLSS parameters from a zip `ParcelFileDescriptor` or a folder path, on a background thread. Downloading from the host is **not** done by the SDK; acceptance downloads the zip itself. |
-| `disconnect()` | Cancels any active transaction and pending parameter jobs. |
 
 **Threading:** callbacks are **not** guaranteed to arrive on the main thread. Post to the UI thread before touching views.
 

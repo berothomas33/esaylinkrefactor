@@ -11,7 +11,6 @@ import com.emvenhance.core.transaction.TransactionConfig;
 import com.emvenhance.core.transaction.TransactionType;
 import com.emvenhance.sdk.EmvTerminalClientInterface;
 import com.emvenhance.sdk.SdkLog;
-import com.emvenhance.sdk.callback.ConnectionListener;
 import com.emvenhance.sdk.callback.TransactionCallback;
 import com.emvenhance.sdk.callback.UpdateParameterCallback;
 import com.emvenhance.sdk.dto.BaseResponse;
@@ -243,26 +242,6 @@ public final class InProcessTerminalClient implements EmvTerminalClientInterface
     @Override
     public boolean isTerminalBusy() {
         return terminal.isBusy();
-    }
-
-    @Override
-    public boolean isConnected() {
-        return true;
-    }
-
-    @Override
-    public void connect(@Nullable ConnectionListener listener) {
-        SdkLog.d("client.connect(): in-process terminal is always connected");
-        if (listener != null) {
-            listener.onConnected();
-        }
-    }
-
-    @Override
-    public void disconnect() {
-        SdkLog.d("client.disconnect(): cancelling any active in-process transaction");
-        cancelActiveSession("Disconnected from terminal");
-        paramDisposables.clear();
     }
 
     private void cancelActiveSession(String reason) {

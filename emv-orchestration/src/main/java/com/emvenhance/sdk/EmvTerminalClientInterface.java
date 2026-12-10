@@ -1,8 +1,6 @@
 package com.emvenhance.sdk;
 
 import androidx.annotation.NonNull;
-import androidx.annotation.Nullable;
-import com.emvenhance.sdk.callback.ConnectionListener;
 import com.emvenhance.sdk.callback.TransactionCallback;
 import com.emvenhance.sdk.callback.UpdateParameterCallback;
 import com.emvenhance.sdk.dto.CompleteTransRequest;
@@ -26,13 +24,4 @@ public interface EmvTerminalClientInterface {
     void cancelTransaction();
 
     boolean isTerminalBusy();
-
-    /** Always {@code true}: the terminal runs in the host's process. Kept for existing callers. */
-    boolean isConnected();
-
-    /** Calls {@code onConnected()} at once: there is nothing to bind. Kept for existing callers. */
-    void connect(@Nullable ConnectionListener listener);
-
-    /** Cancels any active transaction and pending parameter jobs. */
-    void disconnect();
 }

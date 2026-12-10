@@ -1,8 +1,8 @@
 // In-process EMV orchestration for host apps (momkn_card_acceptance).
 //
-// Bundles the PAX vendor and the AIDL SDK contract into one library, and installs an in-process
-// EmvTerminalClient factory so the host no longer needs the separate AIDL server APK. The host owns
-// the network conversation; this module never talks to a host itself.
+// One library: the public API the host calls (com.emvenhance.sdk: EmvTerminalClient, the DTOs and
+// callbacks) and the in-process glue over the PAX vendor (com.emvenhance.orchestration). The host
+// owns the network conversation; this module never talks to a host itself.
 plugins {
     id 'com.android.library'
 }
@@ -32,7 +32,6 @@ android {
 }
 
 dependencies {
-    api project(':sdk-aidl')
     implementation project(':core')
     implementation project(':vendor-pax')
 
