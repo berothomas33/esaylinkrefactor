@@ -80,7 +80,7 @@ public final class ExternalHostSession implements CommunicationBehavior {
     @Override
     public Single<AuthResult> connectToHost(TransactionConfig config) {
         return Single.fromCallable(() -> {
-            TransResponse response = AidlMapper.toTransResponse(config);
+            TransResponse response = SdkMapper.toTransResponse(config);
             lastStartResponse.set(response);
             boolean chipNeedsSecondGac = response.getCardType() == CardType.INSERT;
 
@@ -145,7 +145,7 @@ public final class ExternalHostSession implements CommunicationBehavior {
             return false;
         }
         completeCallbacks.set(completeCb);
-        completionAnswer.set(AidlMapper.toAuthResult(request));
+        completionAnswer.set(SdkMapper.toAuthResult(request));
         completionLatch.countDown();
         return true;
     }

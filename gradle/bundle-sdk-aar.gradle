@@ -6,7 +6,7 @@
 //   -> build/sdk-aar/emvenhance-sdk-<version>-dependencies.gradle  (public libs the host must add)
 //
 // How the merge works:
-//   classes   emv-orchestration's classes.jar is the AAR's classes.jar; every other module's
+//   classes   easylink-sdk's classes.jar is the AAR's classes.jar; every other module's
 //             classes.jar and its bundled PAX jars go into libs/ (AARs load every libs/*.jar).
 //   R         the host only generates R for the AAR's namespace (com.emvenhance.orchestration),
 //             from the merged R.txt. Modules whose bytecode reads their own R (e.g. com.pax.bizlib.R)
@@ -24,7 +24,7 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
 import java.util.zip.ZipOutputStream
 
-def MAIN_MODULE = ':emv-orchestration'
+def MAIN_MODULE = ':easylink-sdk'
 
 tasks.register('bundleSdkAar') {
     group = 'publishing'

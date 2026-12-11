@@ -4,8 +4,9 @@
 > `feature/develop_rki_pilot_a8900_replacement` (2026-12-08). This replaces the server-APK setup;
 > since `transactionStepObsrever_rki_aar_sdk` (2026-12-10) the APK-only code (the `.aidl` files, the
 > binding client, the service permission) is gone from the SDK too. The `:sdk-aidl` module is gone as well: its API
-> (`com.emvenhance.sdk`, same package) is inside `emv-orchestration`, and `connect` / `isConnected` /
-> `disconnect` were removed.
+> (`com.emvenhance.sdk`, same package) is inside `easylink-sdk`, and `connect` / `isConnected` /
+> `disconnect` were removed. The module itself was renamed from `emv-orchestration` to `easylink-sdk` (Maven
+> `com.emvenhance:easylink-sdk`); its packages, `EmvOrchestration.init` and the R namespace did not change.
 
 ## Quick answers
 
@@ -48,7 +49,7 @@ momkn_card_acceptance
 
 | Group | Modules |
 |---|---|
-| Ours | `core`, `emv-orchestration` (the client API and DTOs in `com.emvenhance.sdk`, the in-process client and the card search screen), `vendor-pax` |
+| Ours | `core`, `easylink-sdk` (the client API and DTOs in `com.emvenhance.sdk`, the in-process client and the card search screen), `vendor-pax` |
 | PAX SDK | `emvbase`, `emvlib`, `emvlib:base`, `emvlib:dpas`, `emvservice`, `commonutils`, `poslib`, `bizlib` |
 | Ours, PAX-only | `emvflow`, `bizentity` |
 
@@ -56,7 +57,7 @@ Inside the AAR:
 
 | Entry | Content |
 |---|---|
-| `classes.jar` | `emv-orchestration` classes |
+| `classes.jar` | `easylink-sdk` classes |
 | `libs/*.jar` | Every other module's classes, the PAX kernel jars (EMV, MC, VISA/WAVE, AE, JCB, DPAS, PURE, MIR, RuPay, QPBOC, EFT…), the GL*/BaseLink jars, and `sdk-r-shims.jar` |
 | `jni/armeabi`, `jni/armeabi-v7a` | Kernel and device `.so` files (`libF_*`, `libJNI_*`, `libDCL`, `libDeviceConfig`…) |
 | `res/`, `assets/` | Transaction screen layout, PAX strings and arrays, bizentity database assets |
@@ -82,7 +83,7 @@ All commands run from the **easylinkreplacement** root.
 
 ```bash
 # 1. (optional but recommended) run the unit tests of what you touched
-./gradlew :emv-orchestration:testReleaseUnitTest
+./gradlew :easylink-sdk:testReleaseUnitTest
 
 # 2. build the single AAR
 ./gradlew bundleSdkAar
@@ -129,7 +130,7 @@ To change the default version permanently, edit `sdkVersion` in easylinkreplacem
 |---|---|
 | Add or remove a module in the AAR | `sdkPublishModules` in the root `build.gradle` |
 | Change how the merge works | `gradle/bundle-sdk-aar.gradle` |
-| Add a keep rule for the host's R8 | `emv-orchestration/consumer-rules.pro`. All modules' `proguard.txt` files are concatenated anyway. |
+| Add a keep rule for the host's R8 | `easylink-sdk/consumer-rules.pro`. All modules' `proguard.txt` files are concatenated anyway. |
 | Add a public library dependency | That module's `build.gradle`. It appears in `-dependencies.gradle` on the next bundle; add it to acceptance too. |
 | Add a PAX jar or `.so` | Put it in the module's `libs/` or `jniLibs/`, as before. It is packaged automatically. |
 
@@ -180,7 +181,7 @@ Also required, and already set in acceptance:
 - `ndk { abiFilters "armeabi-v7a" }`. The AAR also carries one `arm64-v8a`/`x86` library (`libmetaprotect`). Without the filter, a 64-bit device would pick the arm64 folder and skip every 32-bit PAX library.
 - `minSdk 21` or higher.
 
-Remove the old dependency: `files('libs/sdk_aidl_debug_sign.aar')`, or the Maven coordinate `com.emvenhance:emv-orchestration`.
+Remove the old dependency: `files('libs/sdk_aidl_debug_sign.aar')`, or the old Maven coordinate `com.emvenhance:emv-orchestration` (the module is `easylink-sdk` since it was renamed).
 
 ### Step 3: `pax/build.gradle` and `sdk/build.gradle`
 
@@ -274,7 +275,7 @@ This is kept only as an alternative; nothing uses it today.
 ./gradlew publishSdk                       # -> ../maven-repo (or -PsdkRepoDir=/path)
 ```
 
-It publishes the 14 modules as separate AARs with POMs, so a host needs just `implementation 'com.emvenhance:emv-orchestration:<version>'` and the public libraries come along by themselves. The cost is shipping a whole folder instead of one file.
+It publishes the 14 modules as separate AARs with POMs, so a host needs just `implementation 'com.emvenhance:easylink-sdk:<version>'` and the public libraries come along by themselves. The cost is shipping a whole folder instead of one file.
 
 To retire it completely:
 - delete `../maven-repo`
@@ -314,7 +315,7 @@ Device checks on a PAX terminal (open as of 2026-12-08):
 | Symptom | Cause / fix |
 |---|---|
 | R8: `Missing class rx.Observable…` | GreenDAO's optional RxJava 1 helpers. `-dontwarn rx.**` is in the AAR's rules; if you see this, the AAR in `app/libs` is older than that fix. Rebuild and copy it again. |
-| R8: other `Missing class …` | Add a `-dontwarn`/`-keep` to `emv-orchestration/consumer-rules.pro`, rebuild the AAR, and check the release build again. |
+| R8: other `Missing class …` | Add a `-dontwarn`/`-keep` to `easylink-sdk/consumer-rules.pro`, rebuild the AAR, and check the release build again. |
 | `Duplicate class …` at build time | Two SDK AARs are in `app/libs` (an old version left behind), or acceptance still depends on `sdk_aidl_debug_sign.aar` or the Maven coordinate. |
 | `NoClassDefFoundError: com/pax/neptunelite/...` | `neptuneLiteApi_V4_27…jar` is missing from acceptance's `app/libs`/dependencies. |
 | `IllegalStateException: EMV terminal not initialised` from `getInstance()` | `EmvOrchestration.init(this)` wasn't called before the first `getInstance()`. |

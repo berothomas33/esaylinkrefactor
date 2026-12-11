@@ -445,17 +445,17 @@ The client (acceptance) owns the host conversation; the terminal runs the card a
 
 | What | Where |
 |---|---|
-| The API (`startTransaction`, `completeTransaction`, `updateParameterFiles`, `cancelTransaction`, `isTerminalBusy`) | `emv-orchestration/.../sdk/EmvTerminalClientInterface.java`, DTOs in `emv-orchestration/.../sdk/dto` |
+| The API (`startTransaction`, `completeTransaction`, `updateParameterFiles`, `cancelTransaction`, `isTerminalBusy`) | `easylink-sdk/.../sdk/EmvTerminalClientInterface.java`, DTOs in `easylink-sdk/.../sdk/dto` |
 | The entry point | `EmvTerminalClient.getInstance(context)`: the client `EmvOrchestration.init(app)` installed; without `init` it throws `IllegalStateException` |
-| The implementation | `emv-orchestration/.../InProcessTerminalClient.java` (over `PosTerminal`) |
-| The per-sale "bank" that is really the client | `emv-orchestration/.../ExternalHostSession.java` (a `CommunicationBehavior`) |
-| DTO ↔ core | `emv-orchestration/.../AidlMapper.java` |
+| The implementation | `easylink-sdk/.../InProcessTerminalClient.java` (over `PosTerminal`) |
+| The per-sale "bank" that is really the client | `easylink-sdk/.../ExternalHostSession.java` (a `CommunicationBehavior`) |
+| DTO ↔ core | `easylink-sdk/.../SdkMapper.java` |
 | The screen | `CardSearchActivity`, fed by `CardSearchUi` |
 
 ### `startTransaction(TransRequest, TransactionCallback)`
 
 1. **Guards:** null request → `INVALID_REQUEST`.
-2. **Map:** `AidlMapper.toTransactionConfig` — amount → `amountMinor` (bad → `INVALID_AMOUNT`); processing code → type (`03` SINGLE_TAP_PIN, `20`/`09` REFUND, `01` CASH_IN, else SALE); entry-mode mask, tag list, PIN key index, AES PIN block, reference number, currency.
+2. **Map:** `SdkMapper.toTransactionConfig` — amount → `amountMinor` (bad → `INVALID_AMOUNT`); processing code → type (`03` SINGLE_TAP_PIN, `20`/`09` REFUND, `01` CASH_IN, else SALE); entry-mode mask, tag list, PIN key index, AES PIN block, reference number, currency.
 3. **Session:** a new `ExternalHostSession` is the sale's `CommunicationBehavior`.
 4. **Screen:** `CardSearchUi.begin` + `CardSearchActivity.launch` (its Cancel → `cancelActiveSession`). The screen is also the Activity PAX needs on top for the PIN pad and the application list.
 5. **Start:** `terminal.startTransaction(config, session)` → `PosTerminal.startTransaction` takes the busy lock (`current`; held → `TERMINAL_BUSY`) and publishes `TRANSACTION_STARTED`.
@@ -471,7 +471,7 @@ The client (acceptance) owns the host conversation; the terminal runs the card a
 10. `askTheBank()`: Field 55 (`field55()`, `PaxTerminalTags` fills empty terminal tags) → `withIccData`; `addOnlineRequestData` adds PAN, track 2, holder, online PIN block, `EmvTransactionResult` (MAG/manual: expiry from Track 2).
 11. `PosTerminal.sendToBank`: `ONLINE_REQUIRED`, `ONLINE_PROCESSING`, a request id, then `session.connectToHost(sent)` — blocking, 90 s cap.
 12. `ExternalHostSession.connectToHost`:
-    - `AidlMapper.toTransResponse(config)` → `TransResponse` (F55, PAN, tracks, PIN block, AID, TVR, TSI, ATC, ARQC, card type, PIN mode, tag-list values).
+    - `SdkMapper.toTransResponse(config)` → `TransResponse` (F55, PAN, tracks, PIN block, AID, TVR, TSI, ATC, ARQC, card type, PIN mode, tag-list values).
     - `deliverStartSuccess`: the card search screen closes, **`callback.onSuccess(TransResponse)`** — the answer to `startTransaction`.
     - **Chip (INSERT):** `waitingForCompletion`, then waits on `completionLatch` up to **85 s** (no answer → online failed).
     - **CLSS / MAG / Single Tap PIN:** returns `AuthResult.approved("", "00", null, null)` at once; the sale ends and the terminal is free without `completeTransaction`.
@@ -479,7 +479,7 @@ The client (acceptance) owns the host conversation; the terminal runs the card a
 ### `completeTransaction(CompleteTransRequest, cb)` — chip only
 
 13. Same guards; no session waiting → `NO_PENDING_TRANSACTION`.
-14. `session.complete`: `AidlMapper.toAuthResult` — approved (online result approved, or RC `00`) / failed (`ONLINE_AUTH_FAILED`) / declined (RC, default `05`); ARPC (91) and scripts 71 + 72 joined. `completionLatch.countDown()`.
+14. `session.complete`: `SdkMapper.toAuthResult` — approved (online result approved, or RC `00`) / failed (`ONLINE_AUTH_FAILED`) / declined (RC, default `05`); ARPC (91) and scripts 71 + 72 joined. `completionLatch.countDown()`.
 15. `sendToBank` stores the answer on the `OnlineRequest`, publishes `ONLINE_COMPLETED`.
 16. Contact: `runContactOnline` → `ISSUER_AUTHENTICATION` → `completeContactIssuerAuthentication` (`completeTransProcess`: ARPC, scripts, **2nd GAC**) → `checkContactResult` → approved / declined / online failed / offline denied / fallback.
     Contactless: `runContactlessOnline` (the synthetic `00` → contactless issuer step → `checkContactlessResult`; PIN required → `runSingleTap`).

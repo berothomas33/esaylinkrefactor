@@ -22,9 +22,9 @@ import java.util.Locale;
 /**
  * Pure translation layer between the public API DTOs ({@code com.emvenhance.sdk.dto}) and {@code :core} domain objects.
  */
-public final class AidlMapper {
+public final class SdkMapper {
 
-    private AidlMapper() {
+    private SdkMapper() {
     }
 
     @NonNull

@@ -54,7 +54,7 @@ ext {
     // Runtime modules that make up the AAR-only integration. Order does not matter.
     sdkPublishModules = [
             ':core',
-            ':emv-orchestration',
+            ':easylink-sdk',
             ':vendor-pax',
             ':vendor-pax:libs:sdk:emvbase',
             ':vendor-pax:libs:sdk:emvlib',

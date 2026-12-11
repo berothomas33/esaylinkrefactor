@@ -64,8 +64,8 @@ public final class InProcessTerminalClient implements EmvTerminalClientInterface
                 + " keyIndex=" + (request.getKeyIndex() & 0xFF));
         TransactionConfig config;
         try {
-            config = AidlMapper.toTransactionConfig(request);
-        } catch (AidlMapper.InvalidAmountException e) {
+            config = SdkMapper.toTransactionConfig(request);
+        } catch (SdkMapper.InvalidAmountException e) {
             SdkLog.w("server.startTransaction(): invalid amount — " + e.getMessage());
             deliverTxFailure(callback, ResultCode.INVALID_AMOUNT, e.getMessage());
             return;

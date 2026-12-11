@@ -25,7 +25,7 @@ import com.emvenhance.sdk.model.ResultCode;
 import java.util.Locale;
 import org.junit.Test;
 
-public class AidlMapperTest {
+public class SdkMapperTest {
 
     @Test
     public void mapsTransRequestToTransactionConfig() {
@@ -38,7 +38,7 @@ public class AidlMapperTest {
         req.setCurrency(new Locale("en", "EG"));
         req.setTagList(new int[] {0x5F2A, 0x9F26});
 
-        TransactionConfig config = AidlMapper.toTransactionConfig(req);
+        TransactionConfig config = SdkMapper.toTransactionConfig(req);
         assertEquals(25050L, config.getAmountMinor());
         assertEquals(TransactionType.SINGLE_TAP_PIN, config.getType());
         assertTrue(config.isContactless());
@@ -50,11 +50,11 @@ public class AidlMapperTest {
         assertArrayEquals(new int[] {0x5F2A, 0x9F26}, config.getTagList());
     }
 
-    @Test(expected = AidlMapper.InvalidAmountException.class)
+    @Test(expected = SdkMapper.InvalidAmountException.class)
     public void rejectsEmptyAmount() {
         TransRequest req = new TransRequest();
         req.setAmount("");
-        AidlMapper.toTransactionConfig(req);
+        SdkMapper.toTransactionConfig(req);
     }
 
     @Test
@@ -79,7 +79,7 @@ public class AidlMapperTest {
                 .withIccData("9F26020102")
                 .withEmvResult(emv);
 
-        TransResponse response = AidlMapper.toTransResponse(sent);
+        TransResponse response = SdkMapper.toTransResponse(sent);
         assertEquals(ResultCode.SUCCESS, response.getResultCode());
         assertEquals(CardType.FALLBACK, response.getCardType());
         assertEquals(PinEnterMode.ONLINE, response.getPinEnterMode());
@@ -99,7 +99,7 @@ public class AidlMapperTest {
         approved.setIssuerScript71("7101AA");
         approved.setIssuerScript72("7201BB");
 
-        AuthResult authApproved = AidlMapper.toAuthResult(approved);
+        AuthResult authApproved = SdkMapper.toAuthResult(approved);
         assertTrue(authApproved.isApproved());
         assertEquals("123456", authApproved.getAuthCode());
         assertEquals("00", authApproved.getResponseCode());
@@ -110,14 +110,14 @@ public class AidlMapperTest {
         CompleteTransRequest declined = new CompleteTransRequest();
         declined.setOnlineAuthResult(CompleteTransRequest.ONLINE_AUTH_DENIED);
         declined.setResponseCode("51");
-        AuthResult authDeclined = AidlMapper.toAuthResult(declined);
+        AuthResult authDeclined = SdkMapper.toAuthResult(declined);
         assertFalse(authDeclined.isApproved());
         assertFalse(authDeclined.isFailed());
         assertEquals("51", authDeclined.getResponseCode());
 
         CompleteTransRequest timeout = new CompleteTransRequest();
         timeout.setOnlineAuthResult(CompleteTransRequest.ONLINE_AUTH_FAILED);
-        AuthResult authTimeout = AidlMapper.toAuthResult(timeout);
+        AuthResult authTimeout = SdkMapper.toAuthResult(timeout);
         assertTrue(authTimeout.isFailed());
         assertNotNull(authTimeout.getMessage());
         assertNull(authTimeout.getArpc());

@@ -19,7 +19,7 @@ rootProject.name = "EmvEnhanceRefactor"
 
 include ':app'
 include ':core'
-include ':emv-orchestration'
+include ':easylink-sdk'
 include ':vendor-fake'
 include ':vendor-ingenico'
 include ':vendor-pax'
