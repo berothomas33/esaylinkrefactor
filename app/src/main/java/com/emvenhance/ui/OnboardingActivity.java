@@ -8,7 +8,7 @@ import android.widget.ProgressBar;
 import android.widget.TextView;
 import android.widget.Toast;
 
-import com.emvenhance.EmvEnhanceApp;
+import com.emvenhance.DemoDevice;
 import com.emvenhance.R;
 import com.emvenhance.network.HostHeaders;
 import com.emvenhance.network.HostSettings;
@@ -161,7 +161,7 @@ public class OnboardingActivity extends AppCompatActivity {
     }
 
     private String serialNumber() {
-        return ((EmvEnhanceApp) getApplication()).getTerminal().serialNumber();
+        return DemoDevice.serialNumber();
     }
 
     private void setOnboardingBusy(boolean busy) {

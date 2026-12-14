@@ -73,11 +73,8 @@ public class AmountFragment extends Fragment {
                 }
             }
             referenceError.setVisibility(View.GONE);
-            requireActivity().getSupportFragmentManager().beginTransaction()
-                    .replace(R.id.fragmentContainer,
-                            SearchCardFragment.newInstance(type, amountMinor, referenceNumber))
-                    .addToBackStack(null)
-                    .commit();
+            startActivity(SaleActivity.intent(requireContext(), type, amountMinor, referenceNumber));
+            requireActivity().finish();
         });
     }
 

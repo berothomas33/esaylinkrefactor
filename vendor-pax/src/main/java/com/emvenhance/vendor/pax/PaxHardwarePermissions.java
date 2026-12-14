@@ -19,7 +19,7 @@ public final class PaxHardwarePermissions {
     private PaxHardwarePermissions() {
     }
 
-    static String[] all() {
+    public static String[] all() {
         return ALL.clone();
     }
 

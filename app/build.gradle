@@ -144,12 +144,16 @@ dependencies {
     implementation project(':core')
     implementation project(':network')
 
-    // Each vendor is its own module: its code can't reach the app, and the app reaches it only
-    // through com.emvenhance.vendor.TerminalFactory / VendorApplication and PosTerminal. Every
-    // screen is in src/main; the vendor flavors only pick the module.
+    // The demo is a host app of the EMV SDK, like momkn_card_acceptance: every card operation
+    // goes through :emv-sdk, which picks the vendor module by the same "vendor" flavor.
+    implementation project(':emv-sdk')
+
+    // The demo's own device access (DemoDevice in src/pax): serial number, permissions, and the
+    // PED keys :network seals requests with. The acceptance app has its own code for this.
     paxImplementation project(':vendor-pax')
-    ingenicoImplementation project(':vendor-ingenico')
-    fakeImplementation project(':vendor-fake')
+    paxImplementation project(':vendor-pax:libs:sdk:poslib')
+    // NeptuneLite is compileOnly in the SDK; the host app ships it (acceptance: app/libs).
+    paxImplementation files(rootProject.file('vendor-pax/libs/sdk/poslib/libs/neptuneLiteApi_V4_27_00_20260519.jar'))
 
     implementation "androidx.appcompat:appcompat:$rootProject.androidAppcompat"
     implementation "com.google.android.material:material:$rootProject.material"
