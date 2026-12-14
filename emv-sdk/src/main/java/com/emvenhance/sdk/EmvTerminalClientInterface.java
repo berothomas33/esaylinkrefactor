@@ -10,8 +10,11 @@ import com.emvenhance.sdk.dto.TransRequest;
 import com.emvenhance.sdk.dto.UpdateParameterRequest;
 
 /**
- * Public client-side API for external POS apps (e.g. {@code momkn_card_acceptance}) binding to
- * the EMV terminal AIDL service.
+ * Public API of the EMV terminal for host POS apps (e.g. {@code momkn_card_acceptance}), obtained
+ * from {@link EmvTerminalClient#getInstance(android.content.Context)}.
+ *
+ * <p>The terminal runs in the host's process, so {@link #isConnected()} is always {@code true} and
+ * {@link #connect} / {@link #disconnect} are kept only for EasyLink call-site compatibility.
  */
 public interface EmvTerminalClientInterface {
 

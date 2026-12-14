@@ -30,8 +30,8 @@ import java.util.Locale;
 /**
  * In-process implementation of {@link EmvTerminalClientInterface}.
  *
- * <p>This is the port of the old {@code EmvTerminalService} AIDL stub: instead of receiving
- * parcelable calls over Binder, the integrating app calls this class directly through
+ * <p>Ported from the former {@code EmvTerminalService} AIDL server: the integrating app calls this
+ * class directly, in its own process, through
  * {@link com.emvenhance.sdk.EmvTerminalClient#getInstance(Context)}. The transaction lifecycle is
  * unchanged — chip pauses at {@code ONLINE_AUTHORIZATION} until {@link #completeTransaction}, while
  * contactless / magstripe release immediately.

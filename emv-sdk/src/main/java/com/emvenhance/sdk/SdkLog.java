@@ -5,7 +5,7 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
 /**
- * Shared logger for both the {@code :sdk-aidl} client and server AIDL bridge.
+ * Shared logger for the EMV SDK.
  * Uses the SDK package name ({@value #TAG}) as the single logcat tag so callers only pass messages.
  */
 public final class SdkLog {

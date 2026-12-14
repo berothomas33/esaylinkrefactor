@@ -12,8 +12,8 @@ import com.emvenhance.vendor.VendorApplication;
  *
  * <p>Call {@link #init(Application)} once from the host application's {@code onCreate()} — before
  * the first {@link com.emvenhance.sdk.EmvTerminalClient#getInstance(Context)} call. It hands the
- * host {@link Application} to the vendor and installs an in-process terminal factory, so the
- * standard {@code EmvTerminalClient} API keeps working without the separate AIDL server APK.
+ * host {@link Application} to the vendor and installs an in-process terminal factory, which
+ * {@code EmvTerminalClient.getInstance()} returns.
  */
 public final class EmvOrchestration {
 

@@ -20,7 +20,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 
 /**
- * Bridges a single AIDL transaction between {@link com.emvenhance.core.terminal.PosTerminal} and
+ * Bridges a single SDK transaction between {@link com.emvenhance.core.terminal.PosTerminal} and
  * an external acquiring host (Model B — {@code momkn_card_acceptance}):
  *
  * <ul>
