@@ -1,10 +1,9 @@
-# Consumer rules for the in-process orchestration AAR.
+# Consumer rules for the EMV SDK AAR (emv-sdk + core + vendor).
 #
 # The PAX SDK is large and does a lot of reflection/JNI (GreenDAO, XML parameter parsing, EMV
 # kernel service loading). Keep it whole so R8 in the host app cannot strip a class that is only
 # reached from native code or a generated DAO.
 
--keep class com.emvenhance.orchestration.** { *; }
 -keep class com.emvenhance.core.** { *; }
 -keep class com.emvenhance.vendor.** { *; }
 -keep class com.emvenhance.sdk.** { *; }

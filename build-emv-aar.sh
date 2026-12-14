@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Builds the single self-contained EMV SDK AAR (emv-orchestration + core, sdk-aidl, vendor-pax and
-# the PAX libs) into ./dist.
+# Builds the single self-contained EMV SDK AAR (emv-sdk + core, vendor-pax and the PAX
+# libs) into ./dist.
 #
 # Usage:
 #   ./build-emv-aar.sh                 # version 1.0.1

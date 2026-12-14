@@ -1,11 +1,9 @@
-package com.emvenhance.orchestration;
+package com.emvenhance.sdk;
 
 import android.app.Application;
 import android.content.Context;
 import androidx.annotation.NonNull;
 import com.emvenhance.core.terminal.PosTerminal;
-import com.emvenhance.sdk.EmvTerminalClient;
-import com.emvenhance.sdk.SdkLog;
 import com.emvenhance.vendor.TerminalFactory;
 import com.emvenhance.vendor.VendorApplication;
 

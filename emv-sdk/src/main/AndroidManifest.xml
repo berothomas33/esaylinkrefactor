@@ -13,4 +13,11 @@
          signature-protected EMV terminal service. -->
     <uses-permission android:name="com.emvenhance.sdk.permission.USE_EMV_TERMINAL_SERVICE" />
 
+    <!-- Foreground cardholder prompt shown while the in-process terminal is reading a card. -->
+    <application>
+        <activity
+            android:name="com.emvenhance.sdk.AidlTransactionActivity"
+            android:exported="false"
+            android:launchMode="singleTop" />
+    </application>
 </manifest>

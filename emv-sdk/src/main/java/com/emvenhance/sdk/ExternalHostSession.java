@@ -1,4 +1,4 @@
-package com.emvenhance.orchestration;
+package com.emvenhance.sdk;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -7,7 +7,6 @@ import com.emvenhance.core.host.CommunicationBehavior;
 import com.emvenhance.core.transaction.TransactionConfig;
 import com.emvenhance.core.transaction.TransactionStep;
 import com.emvenhance.core.transaction.TransactionStepEvent;
-import com.emvenhance.sdk.SdkLog;
 import com.emvenhance.sdk.dto.BaseResponse;
 import com.emvenhance.sdk.dto.CompleteTransRequest;
 import com.emvenhance.sdk.dto.TransResponse;

@@ -1,4 +1,4 @@
-package com.emvenhance.orchestration;
+package com.emvenhance.sdk;
 
 import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
@@ -12,7 +12,6 @@ import com.emvenhance.core.emv.EmvTransactionResult;
 import com.emvenhance.core.host.AuthResult;
 import com.emvenhance.core.transaction.TransactionConfig;
 import com.emvenhance.core.transaction.TransactionType;
-import com.emvenhance.sdk.EmvSdkConstants;
 import com.emvenhance.sdk.dto.CompleteTransRequest;
 import com.emvenhance.sdk.dto.TransRequest;
 import com.emvenhance.sdk.dto.TransResponse;

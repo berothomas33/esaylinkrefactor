@@ -1,4 +1,4 @@
-package com.emvenhance.orchestration;
+package com.emvenhance.sdk;
 
 import android.content.Context;
 import android.os.ParcelFileDescriptor;
@@ -9,8 +9,6 @@ import com.emvenhance.core.terminal.PosTerminal;
 import com.emvenhance.core.terminal.TerminalBusyException;
 import com.emvenhance.core.transaction.TransactionConfig;
 import com.emvenhance.core.transaction.TransactionType;
-import com.emvenhance.sdk.EmvTerminalClientInterface;
-import com.emvenhance.sdk.SdkLog;
 import com.emvenhance.sdk.callback.ConnectionListener;
 import com.emvenhance.sdk.callback.TransactionCallback;
 import com.emvenhance.sdk.callback.UpdateParameterCallback;

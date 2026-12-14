@@ -1,4 +1,4 @@
-package com.emvenhance.orchestration;
+package com.emvenhance.sdk;
 
 import android.app.Activity;
 import android.content.Context;
@@ -7,7 +7,6 @@ import android.os.Bundle;
 import android.view.View;
 import android.widget.TextView;
 import androidx.annotation.Nullable;
-import com.emvenhance.sdk.SdkLog;
 
 /**
  * Foreground cardholder prompt Activity launched during an in-process {@code startTransaction}
