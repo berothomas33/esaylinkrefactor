@@ -125,6 +125,7 @@ To change the default version permanently, edit `sdkVersion` in easylinkreplacem
 | You want to… | Edit |
 |---|---|
 | Add or remove a module in the AAR | `sdkPublishModules` in the root `build.gradle` |
+| Change which vendor the AAR carries | `:emv-sdk` has a `vendor` flavor (pax / ingenico / fake); the AAR is the variant named by `sdkReleaseVariant` in the root `build.gradle` (`paxRelease`) |
 | Change how the merge works | `gradle/bundle-sdk-aar.gradle` |
 | Add a keep rule for the host's R8 | `emv-sdk/consumer-rules.pro`. All modules' `proguard.txt` files are concatenated anyway. |
 | Add a public library dependency | That module's `build.gradle`. It appears in `-dependencies.gradle` on the next bundle; add it to acceptance too. |
@@ -331,9 +332,10 @@ Device checks on a PAX terminal (open as of 2026-12-08):
 
 ## 9. Known limitations
 
-- **easylinkreplacement's standalone `:app` is no longer a full PAX app:**
-  - NeptuneLite is `compileOnly`, so it isn't present at runtime
-  - sales and parameter download through `:network` are turned off in vendor-pax
+- **easylinkreplacement's `:app` is a demo host of the SDK**, not a standalone terminal app:
+  - it calls `EmvTerminalClient` like acceptance does and talks to the bank itself through `:network` (`app/.../sale/SaleFlow.java`)
+  - its pax flavor ships NeptuneLite, as acceptance does
+  - EMV parameter download and the debug screens (EMV params, APDU trace, country) are not in it yet
   - the demo DAL for non-PAX devices was removed
 
   The supported product is the AAR inside acceptance.
