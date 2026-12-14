@@ -7,14 +7,14 @@ import com.emvenhance.core.terminal.PosTerminal;
 import com.emvenhance.sdk.EmvTerminalClient;
 import com.emvenhance.sdk.SdkLog;
 import com.emvenhance.vendor.TerminalFactory;
-import com.pax.commonlib.application.BaseApplication;
+import com.emvenhance.vendor.VendorApplication;
 
 /**
  * Entry point for the in-process EMV orchestration library.
  *
  * <p>Call {@link #init(Application)} once from the host application's {@code onCreate()} — before
- * the first {@link com.emvenhance.sdk.EmvTerminalClient#getInstance(Context)} call. It wires the
- * PAX SDK to the host {@link Application} and installs an in-process terminal factory, so the
+ * the first {@link com.emvenhance.sdk.EmvTerminalClient#getInstance(Context)} call. It hands the
+ * host {@link Application} to the vendor and installs an in-process terminal factory, so the
  * standard {@code EmvTerminalClient} API keeps working without the separate AIDL server APK.
  */
 public final class EmvOrchestration {
@@ -33,9 +33,9 @@ public final class EmvOrchestration {
             if (initialized) {
                 return;
             }
-            // The PAX SDK reads BaseApplication.getAppContext() everywhere; the host app does not
-            // extend BaseApplication, so hand it over explicitly.
-            BaseApplication.installHostApplication(application);
+            // The host app has its own Application and can't extend VendorApplication, so hand
+            // it to the vendor explicitly.
+            VendorApplication.attach(application);
 
             EmvTerminalClient.installInProcessFactory(context ->
                     new InProcessTerminalClient(context.getApplicationContext(),
