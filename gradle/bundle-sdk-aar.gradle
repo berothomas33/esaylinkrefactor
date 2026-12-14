@@ -31,7 +31,10 @@ tasks.register('bundleSdkAar') {
     description = 'Merges all SDK library AARs into one self-contained AAR.'
 
     def modules = rootProject.ext.sdkPublishModules
-    dependsOn modules.collect { "${it}:bundleReleaseAar" }
+    def aarTaskOf = { String path ->
+        "bundle${rootProject.ext.sdkReleaseVariant(path).capitalize()}Aar".toString()
+    }
+    dependsOn modules.collect { "${it}:${aarTaskOf(it)}" }
 
     def outDir = layout.buildDirectory.dir('sdk-aar')
     def version = rootProject.ext.sdkVersion
@@ -47,7 +50,7 @@ tasks.register('bundleSdkAar') {
 
         // --- locate each module's release AAR -----------------------------------------------
         def aarOf = { String path ->
-            def t = project(path).tasks.named('bundleReleaseAar').get()
+            def t = project(path).tasks.named(aarTaskOf(path)).get()
             def f = t.outputs.files.files.find { it.name.endsWith('.aar') }
             if (f == null || !f.isFile()) throw new GradleException("No release AAR for $path")
             f
@@ -211,7 +214,7 @@ tasks.register('bundleSdkAar') {
         // --- public dependencies the host must declare ----------------------------------------
         def deps = new TreeMap<String, String>()
         modules.each { String path ->
-            ['api', 'implementation'].each { conf ->
+            ['api', 'implementation', 'paxImplementation'].each { conf ->
                 project(path).configurations.findByName(conf)?.dependencies?.each { d ->
                     if (d instanceof ExternalModuleDependency && d.group && d.version) {
                         deps.put("${d.group}:${d.name}".toString(), d.version)

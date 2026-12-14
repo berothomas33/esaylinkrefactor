@@ -67,6 +67,10 @@ ext {
             ':vendor-pax:libs:ours:emvflow',
             ':vendor-pax:libs:ours:bizentity',
     ]
+
+    // :emv-sdk has a vendor flavor; the shipped AAR is its PAX build. Every other module in the
+    // list has no flavors, so its release variant is plain 'release'.
+    sdkReleaseVariant = { String path -> path == ':emv-sdk' ? 'paxRelease' : 'release' }
 }
 
 apply from: rootProject.file('gradle/publish-libraries.gradle')

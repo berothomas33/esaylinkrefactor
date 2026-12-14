@@ -4,6 +4,10 @@
 // orchestration behind it (EmvOrchestration, InProcessTerminalClient, ExternalHostSession), over
 // :core and one vendor module. The host owns the network conversation; this module never talks to
 // a host itself.
+//
+// The "vendor" flavor picks the vendor module, as in :app. The AAR shipped to hosts is the pax
+// build (see sdkReleaseVariant in the root build.gradle); ingenico and fake let the demo app build
+// those flavors.
 plugins {
     id 'com.android.library'
 }
@@ -17,6 +21,13 @@ android {
         minSdk 21
         targetSdk rootProject.ext.targetSdkVersion
         consumerProguardFiles 'consumer-rules.pro'
+    }
+
+    flavorDimensions = ["vendor"]
+    productFlavors {
+        pax { dimension "vendor" }
+        ingenico { dimension "vendor" }
+        fake { dimension "vendor" }
     }
 
     compileOptions {
@@ -39,7 +50,9 @@ android {
 
 dependencies {
     implementation project(':core')
-    implementation project(':vendor-pax')
+    paxImplementation project(':vendor-pax')
+    ingenicoImplementation project(':vendor-ingenico')
+    fakeImplementation project(':vendor-fake')
 
     implementation 'androidx.annotation:annotation:1.7.1'
 

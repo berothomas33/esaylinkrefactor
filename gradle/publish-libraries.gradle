@@ -24,13 +24,14 @@ configure(subprojects.findAll { rootProject.ext.sdkPublishModules.contains(it.pa
     // Hook the plugin id so this runs as soon as the Android library plugin is applied; the
     // publication itself is created afterwards, once AGP has registered the component.
     p.plugins.withId('com.android.library') {
-        p.android.publishing.singleVariant('release')
+        def variant = rootProject.ext.sdkReleaseVariant(p.path)
+        p.android.publishing.singleVariant(variant)
 
         p.afterEvaluate {
             p.publishing {
                 publications {
                     release(MavenPublication) {
-                        from p.components.release
+                        from p.components.getByName(variant)
                         artifactId = artifactIdForPath(p.path)
                     }
                 }
