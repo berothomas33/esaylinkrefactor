@@ -42,6 +42,7 @@ import com.pax.emvlib.dpas.contact.ContactProcess;
 import com.pax.jemv.clcommon.RetCode;
 import com.pax.jemv.device.DeviceManager;
 import com.pax.poslib.gl.convert.ConvertHelper;
+import com.pax.poslib.model.ModelInfo;
 import java.nio.charset.StandardCharsets;
 import java.text.SimpleDateFormat;
 import java.util.Date;
@@ -69,6 +70,15 @@ public class PaxEmvBehavior extends AbstractEmvBehavior
 
     private volatile PaxKernelSession tx = new PaxKernelSession();
 
+    private volatile boolean pendingFallback;
+
+    @Nullable
+    private volatile String lastContactlessPan;
+
+    /** 9F21 for this transaction, as handed to the kernels in preTransProcess. */
+    @Nullable
+    private volatile byte[] transTime;
+
     private final PaxPinEntry pinEntry;
 
     public PaxEmvBehavior(PaxKernel kernel, PaxPinEntry pinEntry) {
@@ -80,12 +90,88 @@ public class PaxEmvBehavior extends AbstractEmvBehavior
     @Override
     public void onTerminalInitialization(TransactionConfig config) {
         tx = new PaxKernelSession();
+        tx.fallbackAttempt = pendingFallback;
+        pendingFallback = false;
         EmvDeviceImpl.getInstance().setApduTrace(engine().apduTrace());
+        applyRequestedCurrency(config);
+        if (config.isPinOnly()) {
+            String singleTapPan = config.getPan() != null && !config.getPan().isEmpty()
+                    ? config.getPan() : lastContactlessPan;
+            if (singleTapPan != null && !singleTapPan.isEmpty()) {
+                runExternalSingleTapPin(config, singleTapPan);
+                return;
+            }
+        } else {
+            lastContactlessPan = null;
+        }
         if (!prepareKernel(config)) {
             finishError("Terminal initialization failed");
             return;
         }
         searchCard();
+    }
+
+    /**
+     * External-host Mastercard Single Tap ({@code processingCode = "03"}): prompts the PED for
+     * the online PIN under the caller's key index using the PAN from the preceding contactless
+     * sale (no second tap), then delivers the encrypted PIN block through {@link #askTheBank()}.
+     */
+    private void runExternalSingleTapPin(TransactionConfig config, String pan) {
+        try {
+            EmvFlowRuntime.init(EmvFlowRuntime.getApp());
+        } catch (Throwable t) {
+            LogUtils.e(TAG, "EmvFlowRuntime.init failed for Single Tap PIN", t);
+        }
+        if (!EmvFlowRuntime.isReady()) {
+            finishError("Neptune DAL is not ready — cannot enter PIN");
+            return;
+        }
+        lastContactlessPan = pan;
+        publish(TransactionStepEvent.of(TransactionStep.SINGLE_TAP_PIN_REQUIRED,
+                "Enter online PIN"));
+        int ret = onCardHolderPwd(true, false, 0, null);
+        if (ret != RetCode.EMV_OK || tx.lastOnlinePinBlock == null) {
+            finishError("Online PIN not entered — cancelled or timed out");
+            return;
+        }
+        String pinBlockHex = ConvertUtils.bcd2Str(tx.lastOnlinePinBlock,
+                tx.lastOnlinePinBlock.length);
+        EmvTransactionResult result = new EmvTransactionResult.Builder()
+                .pan(pan)
+                .maskedPan(PaxCardData.maskPan(pan))
+                .pinBlock(pinBlockHex)
+                .hasPin(true)
+                .pinEnterMode(EmvTransactionResult.CVM_ONLINE_PIN)
+                .emvOutcome(EmvTransactionResult.EmvOutcome.EMV_ONLINE_REQUEST)
+                .entryMethod(EntryMethod.CONTACTLESS)
+                .build();
+        activeConfig = config.withPan(pan)
+                .withOnlinePinBlock(pinBlockHex)
+                .withEmvResult(result);
+        askTheBank();
+        AuthResult answer = bankAnswer();
+        if (answer != null && answer.isApproved()) {
+            finishApproved("SINGLE TAP PIN CAPTURED");
+        } else {
+            finishDeclined(answer != null && answer.getMessage() != null
+                    ? answer.getMessage() : "DECLINED");
+        }
+    }
+
+    private static void applyRequestedCurrency(TransactionConfig config) {
+        String country = config.getCurrencyCountry();
+        if (country == null || country.trim().isEmpty()) {
+            return;
+        }
+        String language = config.getCurrencyLanguage();
+        for (Locale locale : CurrencyConverter.getSupportedLocale()) {
+            if (country.equalsIgnoreCase(locale.getCountry())
+                    && (language == null || language.isEmpty()
+                            || language.equalsIgnoreCase(locale.getLanguage()))) {
+                CurrencyConverter.setDefCurrency(locale.getDisplayName(Locale.US));
+                return;
+            }
+        }
     }
 
     @Override
@@ -1177,6 +1263,7 @@ public class PaxEmvBehavior extends AbstractEmvBehavior
                 .setPinLenSet(pinEntry.offlinePinLengths().getBytes(StandardCharsets.US_ASCII))
                 .setPciTimeout(60 * 1000)
                 .create();
+        transTime = transParam.getTransTime();
         EmvProcessParam.Builder processParamBuilder = new EmvProcessParam.Builder()
                 .setTermConfig(cachedEmvParam.getTermConfig())
                 .setCapkParam(cachedEmvParam.getCapkParam())
@@ -1282,8 +1369,14 @@ public class PaxEmvBehavior extends AbstractEmvBehavior
                 .put(TransactionStepEvent.KEY_PIN_BYPASS, pinEntry.bypassAllowed(request))
                 .put(TransactionStepEvent.KEY_PIN_TRIES_LEFT, request.leftTimes)
                 .build());
-        return pinEntry.enter(request, amountMinor, tx, () -> activeCard != null && activeCard.isContactless()
-                ? getContactlessPan() : getContactPan());
+        Byte pinKeyIndex = activeConfig != null ? activeConfig.getPinKeyIndex() : null;
+        boolean useAes = activeConfig == null || activeConfig.isUseAesPinBlock();
+        return pinEntry.enter(request,amountMinor, tx, () -> {
+            if (activeCard == null) {
+                return lastContactlessPan != null ? lastContactlessPan : "";
+            }
+            return activeCard.isContactless() ? getContactlessPan() : getContactPan();
+        }, pinKeyIndex, useAes);
     }
 
     /**
@@ -1308,24 +1401,84 @@ public class PaxEmvBehavior extends AbstractEmvBehavior
 
     @Override
     protected Field55 field55() {
-        return Field55.read(this::readIccTag);
+        return Field55.read(this::readIccTag,
+                activeConfig != null ? activeConfig.getTagList() : null);
     }
 
     private byte[] readIccTag(int tag) {
         byte[] value = readKernelTlv(tag);
-        if (tag == TagsTable.AMOUNT_OTHER && (value == null || value.length == 0)) {
+        if (value != null && value.length > 0) {
+            return value;
+        }
+        if (tag == TagsTable.AMOUNT_OTHER) {
             return amountOtherBcd();
+        }
+        byte[] fromTerminal = PaxTerminalTags.resolve(tag, terminalTagContext());
+        if (fromTerminal != null) {
+            LogUtils.d(TAG, "Field 55: " + Integer.toHexString(tag).toUpperCase(Locale.US)
+                    + " not in the kernel — using terminal config value "
+                    + ConvertUtils.bcd2Str(fromTerminal));
+            return fromTerminal;
         }
         return value;
     }
 
+    private PaxTerminalTags.Context terminalTagContext() {
+        boolean contactless = activeCard != null && activeCard.isContactless();
+        TransResult result = contactless ? tx.clsTransResult : tx.transResult;
+        byte[] selectedAid = readKernelTlv(TAG_SELECTED_AID);
+        String serial;
+        try {
+            serial = ModelInfo.getInstance().getSN();
+        } catch (RuntimeException e) {
+            LogUtils.w(TAG, "Field 55: terminal serial unavailable for 9F1E: " + e.getMessage());
+            serial = null;
+        }
+        return new PaxTerminalTags.Context(
+                kernel.params.getCachedEmvParam(),
+                selectedAid != null && selectedAid.length > 0 ? selectedAid : null,
+                contactless,
+                result != null ? result.getCvmResult() : null,
+                transTime,
+                serial);
+    }
+
     @Override
     protected TransactionConfig addOnlineRequestData(TransactionConfig config) {
-        if (activeCard == null || activeCard.isNonEmv()) {
+        if (activeCard == null) {
             return config;
+        }
+        if (activeCard.isNonEmv()) {
+            String track1 = activeCard.getTrack1();
+            String track2 = activeCard.getTrack2();
+            String track3 = activeCard.getTrack3();
+            String pan = activeCard.isManual()
+                    ? (activeCard.getManualPan() != null ? activeCard.getManualPan() : "")
+                    : PaxCardData.panFromTrack2(track2 != null ? track2 : "");
+            String expDate = PaxCardData.expDateFromTrack2(track2);
+            String holder = PaxCardData.cardholderFromTrack1(track1);
+            EmvTransactionResult nonEmv = new EmvTransactionResult.Builder()
+                    .pan(pan)
+                    .maskedPan(PaxCardData.maskPan(pan))
+                    .track1(track1)
+                    .track2(track2)
+                    .track3(track3)
+                    .expDate(expDate)
+                    .cardHolderName(holder)
+                    .issuerName(activeCard.isManual() ? "MANUAL" : "MAG")
+                    .hasPin(false)
+                    .pinEnterMode(EmvTransactionResult.CVM_NO_CVM)
+                    .fallback(tx.fallbackAttempt)
+                    .emvOutcome(EmvTransactionResult.EmvOutcome.EMV_ONLINE_REQUEST)
+                    .entryMethod(activeCard.getEntryMethod())
+                    .build();
+            return config.withPan(pan).withEmvResult(nonEmv);
         }
         boolean contactless = activeCard.isContactless();
         String pan = contactless ? getContactlessPan() : getContactPan();
+        if (contactless && pan != null && !pan.isEmpty()) {
+            lastContactlessPan = pan;
+        }
         String track2 = contactless ? getContactlessTrack2Data() : getContactTrack2Data();
         String cardHolderName = contactless ? getContactlessCardholderName() : getContactCardholderName();
         String onlinePinBlockHex = tx.lastOnlinePinBlock != null
@@ -1340,11 +1493,14 @@ public class PaxEmvBehavior extends AbstractEmvBehavior
     private EmvTransactionResult buildEmvTransactionResult(@Nullable String pan, @Nullable String track2,
             @Nullable String cardHolderName, @Nullable String chipData,
             @Nullable String onlinePinBlockHex, boolean contactless) {
-        CvmResultEnum cvmResult = contactless
-                ? (tx.clsTransResult != null ? tx.clsTransResult.getCvmResult() : CvmResultEnum.CVM_NO_CVM)
-                : (tx.transResult != null ? tx.transResult.getCvmResult() : CvmResultEnum.CVM_NO_CVM);
+        TransResult currentResult = contactless ? tx.clsTransResult : tx.transResult;
+        CvmResultEnum cvmResult = currentResult != null && currentResult.getCvmResult() != null
+                ? currentResult.getCvmResult() : CvmResultEnum.CVM_NO_CVM;
         boolean hasPin = onlinePinBlockHex != null
                 || cvmResult == CvmResultEnum.CVM_OFFLINE_PIN;
+        byte pinEnterMode = toPinEnterMode(cvmResult, onlinePinBlockHex);
+        EmvTransactionResult.EmvOutcome outcome = toEmvOutcome(
+                currentResult != null ? currentResult.getTransResult() : null);
 
         String cid = readKernelTlvHex(TagsTable.CRYPTO);
         int cidValue = cid != null && !cid.isEmpty() ? Integer.parseInt(cid, 16) : -1;
@@ -1354,10 +1510,19 @@ public class PaxEmvBehavior extends AbstractEmvBehavior
 
         String expDateRaw = readKernelTlvHex(TagsTable.EXPIRE_DATE);
         String expDate = expDateRaw != null && expDateRaw.length() >= 4 ? expDateRaw.substring(0, 4) : null;
+        if (expDate == null) {
+            // Visa qVSDC (and other contactless cards) may not return 5F24: the expiry is then
+            // only in Track 2 Equivalent Data (57), PAN D YYMM ...
+            expDate = PaxCardData.expDateFromTrack2(track2);
+            if (expDate != null) {
+                LogUtils.d(TAG, "5F24 not in the kernel — expiry date taken from Track 2: " + expDate);
+            }
+        }
 
         String emvAppLabel = readKernelAsciiTlv(TagsTable.APP_LABEL);
         String emvAppName = readKernelAsciiTlv(TagsTable.APP_NAME);
         String issuerName = emvAppName != null ? emvAppName : emvAppLabel;
+        Field55 f55 = lastField55();
 
         return new EmvTransactionResult.Builder()
                 .pan(pan)
@@ -1365,6 +1530,7 @@ public class PaxEmvBehavior extends AbstractEmvBehavior
                 .track2(track2)
                 .expDate(expDate)
                 .cardHolderName(cardHolderName)
+                .cardSerialNo(readKernelTlvHex(TagsTable.PAN_SEQ_NO))
                 .chipData(chipData)
                 .pinBlock(onlinePinBlockHex)
                 .emvAppLabel(emvAppLabel)
@@ -1377,8 +1543,56 @@ public class PaxEmvBehavior extends AbstractEmvBehavior
                 .tc(isTc ? cryptogram : null)
                 .issuerName(issuerName)
                 .hasPin(hasPin)
+                .pinEnterMode(pinEnterMode)
+                .fallback(tx.fallbackAttempt)
+                .emvOutcome(outcome)
                 .entryMethod(contactless ? EntryMethod.CONTACTLESS : EntryMethod.CHIP)
+                .tagValues(f55 != null ? f55.tagValues() : null)
                 .build();
+    }
+
+    private static byte toPinEnterMode(CvmResultEnum cvmResult, @Nullable String onlinePinBlockHex) {
+        if (onlinePinBlockHex != null && !onlinePinBlockHex.isEmpty()) {
+            return EmvTransactionResult.CVM_ONLINE_PIN;
+        }
+        if (cvmResult == null) {
+            return EmvTransactionResult.CVM_NO_CVM;
+        }
+        switch (cvmResult) {
+            case CVM_ONLINE_PIN:
+            case CVM_ONLINE_PIN_SIG:
+                return EmvTransactionResult.CVM_ONLINE_PIN;
+            case CVM_OFFLINE_PIN:
+                return EmvTransactionResult.CVM_OFFLINE_PIN;
+            case CVM_SIG:
+                return EmvTransactionResult.CVM_SIGNATURE;
+            case CVM_CONSUMER_DEVICE:
+                return EmvTransactionResult.CVM_CONSUMER_DEVICE;
+            case CVM_NO_CVM:
+            default:
+                return EmvTransactionResult.CVM_NO_CVM;
+        }
+    }
+
+    private static EmvTransactionResult.EmvOutcome toEmvOutcome(@Nullable TransResultEnum result) {
+        if (result == null) {
+            return EmvTransactionResult.EmvOutcome.EMV_ONLINE_REQUEST;
+        }
+        switch (result) {
+            case RESULT_ONLINE_APPROVED:
+                return EmvTransactionResult.EmvOutcome.ONLINE_APPROVED;
+            case RESULT_ONLINE_DENIED:
+            case RESULT_ONLINE_CARD_DENIED:
+                return EmvTransactionResult.EmvOutcome.ONLINE_DENIED;
+            case RESULT_OFFLINE_APPROVED:
+                return EmvTransactionResult.EmvOutcome.OFFLINE_APPROVED;
+            case RESULT_OFFLINE_DENIED:
+                return EmvTransactionResult.EmvOutcome.OFFLINE_DENIED;
+            case RESULT_REQ_ONLINE:
+                return EmvTransactionResult.EmvOutcome.EMV_ONLINE_REQUEST;
+            default:
+                return EmvTransactionResult.EmvOutcome.ABORT_TERMINATED;
+        }
     }
 
     @Nullable
@@ -1468,6 +1682,7 @@ public class PaxEmvBehavior extends AbstractEmvBehavior
     }
 
     private void fallback() {
+        pendingFallback = true;
         retryWithMode(EntryMethod.MAGNETIC, "Fallback: retrying with magstripe",
                 "Chip not readable — swipe the card");
     }

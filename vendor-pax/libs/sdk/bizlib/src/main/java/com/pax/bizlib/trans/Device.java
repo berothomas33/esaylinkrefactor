@@ -272,7 +272,7 @@ public class Device {
                         listener.onShowMsg(result);
                     }
                     SystemClock.sleep(500);
-                    BaseApplication.getAppContext().runInBackground(PosDeviceUtils::beepErr);
+                    BaseApplication.postInBackground(PosDeviceUtils::beepErr);
                 }
                 configParamService.putInt(ConfigKeyConstant.RESULT_READER_TYPE, EReaderType.DEFAULT.ordinal());
                 return;

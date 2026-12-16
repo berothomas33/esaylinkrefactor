@@ -70,8 +70,9 @@ public abstract class PosTerminal {
             request = transaction != null ? transaction.wentOnline(sent) : null;
         }
         AuthResult result;
+        CommunicationBehavior activeComm = transaction != null ? transaction.comm() : communication;
         try {
-            result = communication.connectToHost(sent)
+            result = activeComm.connectToHost(sent)
                     .timeout(onlineTimeoutMs(), TimeUnit.MILLISECONDS)
                     .blockingGet();
         } catch (Exception e) {
@@ -126,7 +127,18 @@ public abstract class PosTerminal {
     }
 
     public Transaction startTransaction(TransactionConfig config) {
-        Transaction transaction = new Transaction(config);
+        return startTransaction(config, null);
+    }
+
+    /**
+     * Starts a transaction with an optional per-transaction {@link CommunicationBehavior} override
+     * (used by the in-process SDK, whose caller talks to the bank itself, while keeping a single
+     * terminal owner and busy lock).
+     */
+    public Transaction startTransaction(TransactionConfig config,
+            @Nullable CommunicationBehavior communicationOverride) {
+        Transaction transaction = new Transaction(config,
+                communicationOverride != null ? communicationOverride : communication);
         if (!current.compareAndSet(null, transaction)) {
             EmvLog.d("POS terminal is busy: the previous transaction hasn't finished");
             throw new TerminalBusyException();
@@ -203,15 +215,21 @@ public abstract class PosTerminal {
     public final class Transaction {
 
         private final TransactionConfig config;
+        private final CommunicationBehavior activeCommunication;
         // The steps ARE the transaction's state (see decision()): keep every step — a
         // ReplaySubject with no size or time limit. A PublishSubject, or a bounded replay,
         // would forget the decision and the transaction would look like it is still running.
         private final ReplaySubject<TransactionStepEvent> steps = ReplaySubject.create();
         private final List<OnlineRequest> online = new ArrayList<>();
 
-        private Transaction(TransactionConfig config) {
+        private Transaction(TransactionConfig config, CommunicationBehavior activeCommunication) {
             this.config = config;
+            this.activeCommunication = activeCommunication;
             steps.subscribe(new TransactionStepObserver());
+        }
+
+        CommunicationBehavior comm() {
+            return activeCommunication;
         }
 
         private final class TransactionStepObserver extends DisposableObserver<TransactionStepEvent> {
@@ -364,6 +382,10 @@ public abstract class PosTerminal {
         private void closeLast(TransactionStep closing) {
             OnlineRequest last = online.isEmpty() ? null : online.get(online.size() - 1);
             if (last != null && last.answer != null && last.answer.isApproved()) {
+                if (!activeCommunication.closesAtHost()) {
+                    noteClosingLeftToCaller(last, closing);
+                    return;
+                }
                 closeAtHost(last, closing);
             }
         }
@@ -376,9 +398,11 @@ public abstract class PosTerminal {
          * a new sale started then must not find the terminal busy.
          */
         private void onEnding() {
-            for (OnlineRequest request : online) {
-                if (!closed(request) && needsReversal(request)) {
-                    closeAtHost(request, TransactionStep.REVERSING);
+            if (activeCommunication.closesAtHost()) {
+                for (OnlineRequest request : online) {
+                    if (!closed(request) && needsReversal(request)) {
+                        closeAtHost(request, TransactionStep.REVERSING);
+                    }
                 }
             }
             current.compareAndSet(this, null);
@@ -427,6 +451,15 @@ public abstract class PosTerminal {
             return false;
         }
 
+        /** The host conversation belongs to the caller: nothing is sent, only noted in the trace. */
+        private void noteClosingLeftToCaller(OnlineRequest request, TransactionStep closing) {
+            String result = (closing == TransactionStep.ACKNOWLEDGING ? "Acknowledgement" : "Reversal")
+                    + " not sent by the terminal — the calling app closes request "
+                    + request.sent.getAsyncRequestId() + " at its host";
+            EmvLog.d(result);
+            apduTrace().note("HOST", result);
+        }
+
         /** One request closed at the host: ACKNOWLEDGING / REVERSING, the call, CLOSING_COMPLETED. */
         private void closeAtHost(OnlineRequest request, TransactionStep closing) {
             boolean acknowledge = closing == TransactionStep.ACKNOWLEDGING;
@@ -451,7 +484,7 @@ public abstract class PosTerminal {
         @Nullable
         private String callHost(TransactionConfig sent, boolean acknowledge) {
             try {
-                (acknowledge ? communication.acknowledge(sent) : communication.reverse(sent))
+                (acknowledge ? activeCommunication.acknowledge(sent) : activeCommunication.reverse(sent))
                         .timeout(closeAtHostTimeoutMs(), TimeUnit.MILLISECONDS)
                         .blockingAwait();
                 return null;

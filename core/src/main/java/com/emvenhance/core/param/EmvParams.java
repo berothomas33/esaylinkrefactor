@@ -16,6 +16,14 @@ public interface EmvParams {
 
     Single<String> download();
 
+    default Single<String> applyFromFolder(String folderPath) {
+        return Single.error(new UnsupportedOperationException("applyFromFolder not supported"));
+    }
+
+    default Single<String> applyFromZip(byte[] zipBytes) {
+        return Single.error(new UnsupportedOperationException("applyFromZip not supported"));
+    }
+
     void seedDefaults();
 
     List<String> downloadedFiles();

@@ -1,0 +1,113 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The SDK's card search screen. No fixed heights: it scrolls on short screens. -->
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@android:color/white"
+    android:fillViewport="true">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical">
+
+        <!-- The current step. -->
+        <TextView
+            android:id="@+id/easylink_step_banner"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="@color/easylink_primary"
+            android:gravity="center"
+            android:minHeight="56dp"
+            android:padding="16dp"
+            android:text="@string/easylink_search_card_waiting"
+            android:textColor="@android:color/white"
+            android:textSize="15sp"
+            android:textStyle="bold" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:padding="20dp">
+
+            <LinearLayout
+                android:id="@+id/easylink_amount_card"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:background="@drawable/easylink_bg_amount_card"
+                android:gravity="center"
+                android:orientation="vertical"
+                android:padding="20dp">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/easylink_label_amount_due"
+                    android:textColor="#888888"
+                    android:textSize="13sp" />
+
+                <TextView
+                    android:id="@+id/easylink_amount_text"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:textColor="#1A1A1A"
+                    android:textSize="34sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <!-- Hidden once a card is detected. -->
+            <LinearLayout
+                android:id="@+id/easylink_methods_group"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical">
+
+                <!-- Why the card has to be presented again; shown only on a retry. -->
+                <TextView
+                    android:id="@+id/easylink_retry_prompt"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="20dp"
+                    android:background="#FFF3E0"
+                    android:gravity="center"
+                    android:padding="14dp"
+                    android:textColor="#E65100"
+                    android:textSize="17sp"
+                    android:textStyle="bold"
+                    android:visibility="gone" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="24dp"
+                    android:text="@string/easylink_search_card_subtitle"
+                    android:textColor="#1A1A1A"
+                    android:textSize="15sp"
+                    android:textStyle="bold" />
+
+                <include
+                    android:id="@+id/easylink_row_magstripe"
+                    layout="@layout/easylink_item_entry_method" />
+
+                <include
+                    android:id="@+id/easylink_row_chip"
+                    layout="@layout/easylink_item_entry_method" />
+
+                <include
+                    android:id="@+id/easylink_row_contactless"
+                    layout="@layout/easylink_item_entry_method" />
+            </LinearLayout>
+
+            <Button
+                android:id="@+id/easylink_cancel_button"
+                style="?android:attr/borderlessButtonStyle"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:text="@string/easylink_action_cancel"
+                android:textColor="@color/easylink_primary" />
+        </LinearLayout>
+    </LinearLayout>
+</ScrollView>

@@ -35,6 +35,15 @@ public final class EmvParamUpdateResult {
         return !appliedSections.isEmpty() || !removedSections.isEmpty();
     }
 
+    public boolean hasError() {
+        return errorMessage != null;
+    }
+
+    @Nullable
+    public String getErrorMessage() {
+        return errorMessage;
+    }
+
     public String summarize() {
         StringBuilder text = new StringBuilder();
         if (errorMessage != null) {

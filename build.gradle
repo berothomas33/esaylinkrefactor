@@ -6,7 +6,10 @@ plugins {
 
 ext {
     compileSdkVersion = 34
-    minSdkVersion = 24
+    // 21 so momkn_card_acceptance (minSdk 21) can link the SDK AAR. The code still uses
+    // java.util.function / java.time (API 24 / 26): fine on the PAX terminals it runs on, not on a
+    // real API 21-23 device.
+    minSdkVersion = 21
     targetSdkVersion = 34
 
     androidAppcompat = '1.6.1'
@@ -43,4 +46,33 @@ ext {
     // is and why it isn't a literal. Same pattern as DATABASE_PWD above: override locally in
     // ~/.gradle/gradle.properties rather than committing a real captured credential.
     MTOKEN_TEMP = project.findProperty('MTOKEN_TEMP') ?: '"CHANGE_ME"'
+
+    // --- The SDK AAR for momkn_card_acceptance (gradle/publish-libraries.gradle,
+    // gradle/bundle-sdk-aar.gradle, ./build-emv-aar.sh) ---------------------------------------
+    sdkGroup = 'com.emvenhance'
+    sdkVersion = project.findProperty('sdkVersion') ?: '1.0.1'
+    sdkRepoDir = project.findProperty('sdkRepoDir')
+            ?: new File("${rootDir}/../maven-repo").absolutePath
+
+    // The modules in the AAR: the SDK, core and the PAX vendor with what it uses. The PAX build is
+    // the one acceptance gets; :easylink-sdk itself only compiles against :vendor-pax.
+    sdkPublishModules = [
+            ':easylink-sdk',
+            ':core',
+            ':network',
+            ':vendor-pax',
+            ':vendor-pax:libs:sdk:emvbase',
+            ':vendor-pax:libs:sdk:emvlib',
+            ':vendor-pax:libs:sdk:emvlib:base',
+            ':vendor-pax:libs:sdk:emvlib:dpas',
+            ':vendor-pax:libs:sdk:emvservice',
+            ':vendor-pax:libs:sdk:commonutils',
+            ':vendor-pax:libs:sdk:poslib',
+            ':vendor-pax:libs:sdk:bizlib',
+            ':vendor-pax:libs:ours:emvflow',
+            ':vendor-pax:libs:ours:bizentity',
+    ]
 }
+
+apply from: rootProject.file('gradle/publish-libraries.gradle')
+apply from: rootProject.file('gradle/bundle-sdk-aar.gradle')

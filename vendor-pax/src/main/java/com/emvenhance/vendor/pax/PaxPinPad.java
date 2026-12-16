@@ -68,7 +68,7 @@ final class PaxPinPad extends AbstractPinPadBehavior
      */
     private void showAndWait() {
         ConditionVariable cv = new ConditionVariable();
-        BaseApplication.getAppContext().runOnUiThread(() -> show(cv::open));
+        BaseApplication.postOnUiThread(() -> show(cv::open));
         if (!cv.block(SHOW_TIMEOUT_MS)) {
             abandoned.set(true);
             LogUtils.w(TAG, "PIN pad not ready within " + SHOW_TIMEOUT_MS
@@ -89,7 +89,10 @@ final class PaxPinPad extends AbstractPinPadBehavior
             return;
         }
         int layout = PinPadLayout.get();
-        if (layout != 0 && showCustom(activity, layout, ready)) {
+        if (layout == 0) {
+            layout = R.layout.general_input_dialog; // the pad shipped with this module
+        }
+        if (showCustom(activity, layout, ready)) {
             return;
         }
         showSimple(activity);
@@ -110,7 +113,8 @@ final class PaxPinPad extends AbstractPinPadBehavior
     }
 
     /**
-     * The app's layout (core's {@link PinPadLayout}), full screen. After the first layout pass
+     * The PIN pad layout (vendor-pax's own, or the app's override via core's
+     * {@link PinPadLayout}), full screen. After the first layout pass
      * its tagged keys go to the PED ({@code setKeyBoardLayout}); the PED then reads the touches
      * on them, no digit reaches the app. Any failure falls back to {@link #showSimple}.
      *
@@ -376,7 +380,7 @@ final class PaxPinPad extends AbstractPinPadBehavior
     @Override
     public void dismiss() {
         PinService.useCustomKeyboard(false);
-        BaseApplication.getAppContext().runOnUiThread(() -> {
+        BaseApplication.postOnUiThread(() -> {
             if (dialog != null) {
                 dialog.dismiss();
                 dialog = null;
@@ -386,7 +390,7 @@ final class PaxPinPad extends AbstractPinPadBehavior
 
     @Override
     protected void onDigitCountChanged(int count) {
-        BaseApplication.getAppContext().runOnUiThread(() -> {
+        BaseApplication.postOnUiThread(() -> {
             if (dots == null) {
                 return;
             }

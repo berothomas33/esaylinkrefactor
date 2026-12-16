@@ -41,6 +41,9 @@ dependencies {
 
     implementation 'androidx.annotation:annotation:1.7.1'
     implementation "androidx.appcompat:appcompat:$rootProject.androidAppcompat"
+    // the PIN pad layout shipped with this module (res/layout/general_input_dialog.xml)
+    implementation "androidx.constraintlayout:constraintlayout:$rootProject.constraintlayout"
+    implementation 'androidx.cardview:cardview:1.0.0'
 
     testImplementation "junit:junit:$rootProject.junit"
 }

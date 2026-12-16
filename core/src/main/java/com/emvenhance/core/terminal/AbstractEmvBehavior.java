@@ -40,6 +40,8 @@ public abstract class AbstractEmvBehavior implements EmvBehavior {
     private BankRequest bankRequest;
     @Nullable
     private AuthResult bankAnswer;
+    @Nullable
+    private Field55 lastField55;
 
     public final void attach(BankRequest bankRequest) {
         this.bankRequest = bankRequest;
@@ -72,6 +74,7 @@ public abstract class AbstractEmvBehavior implements EmvBehavior {
         activeCard = null;
         cardSearch = null;
         bankAnswer = null;
+        lastField55 = null;
     }
 
     private void resetRetry() {
@@ -86,6 +89,7 @@ public abstract class AbstractEmvBehavior implements EmvBehavior {
         this.activeConfig = config;
         this.activeCard = null;
         this.bankAnswer = null;
+        this.lastField55 = null;
         goToStep(EmvStep.TERMINAL_INITIALIZATION);
     }
 
@@ -276,6 +280,11 @@ public abstract class AbstractEmvBehavior implements EmvBehavior {
         return bankAnswer;
     }
 
+    @Nullable
+    protected final Field55 lastField55() {
+        return lastField55;
+    }
+
     protected AuthResult askTheBank() {
         if (activeConfig == null) {
             return bankAnswer = AuthResult.failed("Online failed: no active transaction");
@@ -286,6 +295,7 @@ public abstract class AbstractEmvBehavior implements EmvBehavior {
         TransactionConfig config = activeConfig;
         if (activeCard != null && activeCard.isEmv()) {
             Field55 field55 = field55();
+            this.lastField55 = field55;
             String summary = field55.describe(activeCard.isContactless() ? "contactless" : "contact");
             EmvLog.d(summary);
             engine.apduTrace().note("EMV", summary);
@@ -439,9 +449,6 @@ public abstract class AbstractEmvBehavior implements EmvBehavior {
         finishError("Unknown EMV step: " + step);
     }
     private static String waitingMessage(TransactionConfig config) {
-        if (config.getMode() == EntryMethod.ANY) {
-            return "Insert, tap, or swipe";
-        }
         if (config.isContact()) {
             return "Insert card";
         }
@@ -451,7 +458,10 @@ public abstract class AbstractEmvBehavior implements EmvBehavior {
         if (config.isManual()) {
             return "Enter card number";
         }
-        return "Tap card";
+        if (config.isContactless()) {
+            return "Tap card";
+        }
+        return "Insert, tap, or swipe";
     }
 
     private final class CardSearchReporter implements CardSearchListener {

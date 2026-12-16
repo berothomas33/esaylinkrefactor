@@ -15,4 +15,14 @@ public interface CommunicationBehavior {
     default Completable reverse(TransactionConfig sent) {
         return Completable.complete();
     }
+
+    /**
+     * Whether the terminal itself closes approved requests at the host (acknowledge / reverse).
+     * {@code false} when someone else owns the host conversation — e.g. the app that uses the
+     * SDK and sends its own confirmation or reversal — so the terminal must not run,
+     * or report, a closing step that never reaches any host.
+     */
+    default boolean closesAtHost() {
+        return true;
+    }
 }

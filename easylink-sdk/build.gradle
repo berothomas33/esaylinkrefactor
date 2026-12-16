@@ -1,0 +1,50 @@
+// The EasyLink-shaped SDK that momkn_card_acceptance links as an AAR, in its own process.
+//
+// Public API: com.emvenhance.sdk (EmvTerminalClient, EmvTerminalClientInterface, the DTOs,
+// callbacks and models). Internal: com.emvenhance.sdk.internal (HostBridge, SdkMapper and the
+// card search screen). The SDK owns the screens (card search, PIN pad, app select); the host app
+// owns the bank conversation: it gets the card data from startTransaction and answers with
+// completeTransaction.
+//
+// No product flavor here. The vendor is chosen once, by :app's "vendor" flavor; this module
+// compiles against the class names every vendor module shares (com.emvenhance.vendor.TerminalFactory
+// and VendorApplication) and whoever builds the app or the AAR supplies the vendor. The AAR for
+// acceptance is the PAX build (gradle/bundle-sdk-aar.gradle bundles :vendor-pax with it).
+plugins {
+    id 'com.android.library'
+}
+
+android {
+    namespace 'com.emvenhance.sdk'
+    compileSdk rootProject.ext.compileSdkVersion
+
+    defaultConfig {
+        minSdk rootProject.ext.minSdkVersion
+        targetSdk rootProject.ext.targetSdkVersion
+        consumerProguardFiles 'consumer-rules.pro'
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    lint {
+        abortOnError false
+    }
+
+    testOptions {
+        unitTests.returnDefaultValues = true
+    }
+}
+
+dependencies {
+    implementation project(':core')
+    // compileOnly: only TerminalFactory / VendorApplication are used, names every vendor has.
+    // The vendor itself comes from whoever builds the app or the AAR.
+    compileOnly project(':vendor-pax')
+
+    implementation 'androidx.annotation:annotation:1.7.1'
+
+    testImplementation "junit:junit:$rootProject.junit"
+}
