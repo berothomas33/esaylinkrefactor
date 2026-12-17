@@ -2,7 +2,7 @@
 // so momkn_card_acceptance can consume them as normal AAR dependencies (no server APK).
 //
 // Repo dir:  -PsdkRepoDir=/path/to/repo   (default: <rootDir>/../maven-repo)
-// Version:   -PsdkVersion=1.0.4           (default: 1.0.3)
+// Version:   -PsdkVersion=1.0.5           (default: 1.0.4)
 //
 // Only the modules in sdkPublishModules are published. :app, :vendor-fake and :vendor-ingenico are
 // not. :easylink-sdk only compiles against :vendor-pax, so its POM does not pull the vendor in: a

@@ -45,6 +45,8 @@ dependencies {
     implementation fileTree(dir: 'libs', include: ['*.jar'])
     api "androidx.appcompat:appcompat:$rootProject.androidAppcompat"
     api project(':vendor-pax:libs:sdk:commonutils')
+    // EasyLog: the always-on log (tag EASY_REPLACEMENT) for parameter set-up and database errors.
+    implementation project(':core')
     api project(':vendor-pax:libs:sdk:emvbase')
     api project(':vendor-pax:libs:sdk:poslib')
 

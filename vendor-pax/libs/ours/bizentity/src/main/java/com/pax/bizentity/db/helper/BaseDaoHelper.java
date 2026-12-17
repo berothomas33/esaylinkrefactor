@@ -1,5 +1,6 @@
 package com.pax.bizentity.db.helper;
 
+import com.emvenhance.core.util.EasyLog;
 import com.pax.bizentity.db.dao.DaoSession;
 import com.pax.bizentity.entity.TransData;
 import com.pax.commonlib.utils.LogUtils;
@@ -15,6 +16,29 @@ public class BaseDaoHelper<T> {
 
     public BaseDaoHelper(Class<T> entityClass) {
         this.entityClass = entityClass;
+    }
+
+    /**
+     * The last database error on this thread: every write here catches its exception and only
+     * returns false, so a caller that needs the reason (the EMV parameter update) reads it here.
+     */
+    private static final ThreadLocal<String> LAST_ERROR = new ThreadLocal<>();
+
+    public static void clearLastError() {
+        LAST_ERROR.remove();
+    }
+
+    @androidx.annotation.Nullable
+    public static String lastError() {
+        return LAST_ERROR.get();
+    }
+
+    /** A write failed: kept for {@link #lastError()} and logged (PAX's LogUtils is debug-only). */
+    private void onError(Exception e) {
+        String what = entityClass.getSimpleName() + ": " + e.getClass().getSimpleName()
+                + (e.getMessage() != null ? " " + e.getMessage() : "");
+        LAST_ERROR.set(what);
+        EasyLog.e("P", "PAX", "db " + what, e);
     }
 
     static DaoSession getDaoSession() {
@@ -52,6 +76,7 @@ public class BaseDaoHelper<T> {
             }
         } catch (Exception e) {
             LogUtils.e(TAG, e);
+            onError(e);
             success = false;
         }
         return success;
@@ -65,6 +90,7 @@ public class BaseDaoHelper<T> {
             notifyChanged();
         } catch (Exception e) {
             LogUtils.e(TAG, e);
+            onError(e);
             success = false;
         }
 
@@ -79,6 +105,7 @@ public class BaseDaoHelper<T> {
             notifyChanged();
         } catch (Exception e) {
             LogUtils.e(TAG, e);
+            onError(e);
             success = false;
         }
 
@@ -93,6 +120,7 @@ public class BaseDaoHelper<T> {
             notifyChanged();
         } catch (Exception e) {
             LogUtils.e(TAG, e);
+            onError(e);
             success = false;
         }
 
@@ -107,6 +135,7 @@ public class BaseDaoHelper<T> {
             notifyChanged();
         } catch (Exception e) {
             LogUtils.e(TAG, e);
+            onError(e);
             success = false;
         }
 
@@ -121,6 +150,7 @@ public class BaseDaoHelper<T> {
             notifyChanged();
         } catch (Exception e) {
             LogUtils.e(TAG, e);
+            onError(e);
             success = false;
         }
         return success;
@@ -134,6 +164,7 @@ public class BaseDaoHelper<T> {
             notifyChanged();
         } catch (Exception e) {
             LogUtils.e(TAG, e);
+            onError(e);
             success = false;
         }
 
@@ -148,6 +179,7 @@ public class BaseDaoHelper<T> {
             notifyChanged();
         } catch (Exception e) {
             LogUtils.e(TAG, e);
+            onError(e);
             success = false;
         }
         return success;

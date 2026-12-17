@@ -16,7 +16,10 @@ import com.pax.bizentity.entity.clss.paywave.PayWaveParamBean;
 import com.pax.bizentity.entity.clss.pboc.PBOCParamBean;
 import com.pax.bizentity.entity.clss.pure.PureParamBean;
 import com.pax.bizentity.entity.clss.rupay.RupayParamBean;
+import com.emvenhance.core.util.EasyLog;
+import com.pax.commonlib.application.BaseApplication;
 import com.pax.commonlib.json.JsonProxy;
+import com.pax.commonlib.sp.SharedPrefUtil;
 import com.pax.commonlib.utils.LogUtils;
 import com.pax.poslib.model.ModelInfo;
 import java.util.HashMap;
@@ -27,6 +30,52 @@ public class ConfigInit {
 
     private static final String TAG = "ConfigInit";
 
+    /** Set once the defaults are in the database; the same key PaxSetup always used. */
+    private static final String KEY_INITIALIZED = "emv_config_initialized";
+
+    /**
+     * One gate for the first-time defaults and for EMV parameter updates: whoever comes first
+     * runs the defaults, the other waits for them. Without it, the defaults (started in the
+     * background when the terminal is created) and the host app's first parameter update wrote
+     * the same tables at once: the update failed ("contact AID insert failed", 5016 in
+     * momkn_card_acceptance), or the defaults landed on top of the update.
+     */
+    private static final Object GATE = new Object();
+
+    public static boolean isInitialized() {
+        return prefs().getBoolean(KEY_INITIALIZED);
+    }
+
+    /**
+     * Puts the default parameters in the database if this install never did; returns at once
+     * when it already has. Blocks while another thread runs them. Every later write of EMV
+     * parameters calls this first, so the defaults never land on top of it.
+     */
+    public static void ensureInitialized(String reason) {
+        if (isInitialized()) {
+            return;
+        }
+        long waitStart = System.currentTimeMillis();
+        synchronized (GATE) {
+            if (isInitialized()) {
+                EasyLog.i("0.5", "PAX", "default parameters: waited "
+                        + (System.currentTimeMillis() - waitStart) + " ms for them (" + reason + ")");
+                return;
+            }
+            long start = System.currentTimeMillis();
+            EasyLog.i("0.5", "PAX", "default parameters: first time on this install, loading ("
+                    + reason + ")");
+            new ConfigInit().init();
+            prefs().putBoolean(KEY_INITIALIZED, true);
+            EasyLog.i("0.5", "PAX", "default parameters: done in "
+                    + (System.currentTimeMillis() - start) + " ms");
+        }
+    }
+
+    private static SharedPrefUtil prefs() {
+        return new SharedPrefUtil(BaseApplication.getAppContext());
+    }
+
     public void init() {
         EmvParamService.beginBatch();
         try {
@@ -35,12 +84,14 @@ public class ConfigInit {
                 loadAcquirerData();
             } catch (Exception e) {
                 LogUtils.e(TAG, "Config/acquirer/terminal config init failed", e);
+                EasyLog.e("0.5", "PAX", "default config / acquirers not loaded", e);
             }
 
             try {
                 loadEmvParams();
             } catch (Exception e) {
                 LogUtils.e(TAG, "EMV param init failed", e);
+                EasyLog.e("0.5", "PAX", "default EMV parameters not loaded", e);
             }
         } finally {
             EmvParamService.endBatch();

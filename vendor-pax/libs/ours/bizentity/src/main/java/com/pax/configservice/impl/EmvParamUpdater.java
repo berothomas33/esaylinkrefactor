@@ -1,6 +1,7 @@
 package com.pax.configservice.impl;
 
 import androidx.annotation.Nullable;
+import com.emvenhance.core.util.EasyLog;
 import com.pax.bizentity.BuildConfig;
 import com.pax.bizentity.db.helper.AmexAidDbHelper;
 import com.pax.bizentity.db.helper.AmexDrlDbHelper;
@@ -127,6 +128,11 @@ public final class EmvParamUpdater {
             result.failed("the parameter package has neither " + CONTACT_FILE + " nor " + CONTACTLESS_FILE);
             return result;
         }
+        // The first-time defaults go in before this package, never after it.
+        ConfigInit.ensureInitialized("parameter update");
+        EasyLog.i("P", "PAX", "applying the parameter package: " + CONTACT_FILE + "="
+                + (emvXml != null ? emvXml.length + "B" : "-") + " " + CONTACTLESS_FILE + "="
+                + (clssXml != null ? clssXml.length + "B" : "-"));
         EmvParamService.beginBatch();
         try {
             List<EmvAid> contactAids = null;
@@ -235,16 +241,21 @@ public final class EmvParamUpdater {
     private static void replace(String section, int rows, EmvParamUpdateResult result,
             Callable<Boolean> deleteAndInsert) {
         try {
+            BaseDaoHelper.clearLastError();
             DaoManager.getInstance().getDaoSession().callInTx(() -> {
                 if (!deleteAndInsert.call()) {
-                    throw new IllegalStateException(section + " insert failed");
+                    String cause = BaseDaoHelper.lastError();
+                    throw new IllegalStateException(section + " insert failed"
+                            + (cause != null ? ": " + cause : ""));
                 }
                 return null;
             });
             result.applied(section, rows);
+            EasyLog.i("P", "PAX", section + ": " + rows + " row(s) applied");
         } catch (Exception e) {
             LogUtils.e(TAG, section + ": not applied, the table keeps what it had", e);
-            result.failed(section + " insert failed — kept the previous values");
+            EasyLog.e("P", "PAX", section + ": not applied, the table keeps what it had", e);
+            result.failed(section + " not applied (" + e.getMessage() + ") — kept the previous values");
         }
     }
 
