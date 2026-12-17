@@ -8,7 +8,10 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 import com.emvenhance.core.card.EntryMethod;
+import com.emvenhance.core.card.EntryMode;
+import com.emvenhance.core.emv.EmvTransResult;
 import com.emvenhance.core.emv.EmvTransactionResult;
+import com.emvenhance.core.emv.PinEnterMode;
 import com.emvenhance.core.host.AuthResult;
 import com.emvenhance.core.transaction.TransactionConfig;
 import com.emvenhance.core.transaction.TransactionType;
@@ -17,10 +20,7 @@ import com.emvenhance.sdk.dto.CompleteTransRequest;
 import com.emvenhance.sdk.dto.TransRequest;
 import com.emvenhance.sdk.dto.TransResponse;
 import com.emvenhance.sdk.model.CardType;
-import com.emvenhance.sdk.model.EmvTransResult;
-import com.emvenhance.sdk.model.EntryMode;
 import com.emvenhance.sdk.model.PinBlockEncryptType;
-import com.emvenhance.sdk.model.PinEnterMode;
 import com.emvenhance.sdk.model.ResultCode;
 import java.util.Locale;
 import org.junit.Test;
@@ -83,9 +83,9 @@ public class SdkMapperTest {
                 .chipData("9F26020102")
                 .pinBlock("AABBCCDD")
                 .hasPin(true)
-                .pinEnterMode(EmvTransactionResult.CVM_ONLINE_PIN)
+                .pinEnterMode(PinEnterMode.ONLINE)
                 .fallback(true)
-                .emvOutcome(EmvTransactionResult.EmvOutcome.EMV_ONLINE_REQUEST)
+                .emvResult(EmvTransResult.EMV_ONLINE_REQUEST)
                 .entryMethod(EntryMethod.MAGNETIC)
                 .issuerName("Mastercard")
                 .build();

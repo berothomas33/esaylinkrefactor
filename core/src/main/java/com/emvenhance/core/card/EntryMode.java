@@ -1,11 +1,12 @@
-package com.emvenhance.sdk.model;
+package com.emvenhance.core.card;
 
 /**
- * Bitmask flags for allowed card entry modes on {@link com.emvenhance.sdk.dto.TransRequest}.
- * Combine with bitwise OR, e.g. {@code (byte) (EntryMode.MAG.mode | EntryMode.INSERT.mode | EntryMode.CLSS.mode)}.
+ * The card readers a transaction may use, as bits of one mask (EasyLink's entry mode). The host
+ * app builds the mask for {@code TransRequest.setEntryMode}; core reads it through
+ * {@code TransactionConfig.withAllowedModesMask}. {@link EntryMethod} is the one reader a card was
+ * actually read with.
  */
 public enum EntryMode {
-
     MAG((byte) 0x01),
     INSERT((byte) 0x02),
     CLSS((byte) 0x04),

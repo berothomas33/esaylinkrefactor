@@ -3,7 +3,9 @@ package com.emvenhance.sdk.internal;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import com.emvenhance.core.card.EntryMethod;
+import com.emvenhance.core.emv.EmvTransResult;
 import com.emvenhance.core.emv.EmvTransactionResult;
+import com.emvenhance.core.emv.PinEnterMode;
 import com.emvenhance.core.host.AuthResult;
 import com.emvenhance.core.transaction.TransactionConfig;
 import com.emvenhance.core.transaction.TransactionType;
@@ -12,9 +14,7 @@ import com.emvenhance.sdk.dto.CompleteTransRequest;
 import com.emvenhance.sdk.dto.TransRequest;
 import com.emvenhance.sdk.dto.TransResponse;
 import com.emvenhance.sdk.model.CardType;
-import com.emvenhance.sdk.model.EmvTransResult;
 import com.emvenhance.sdk.model.PinBlockEncryptType;
-import com.emvenhance.sdk.model.PinEnterMode;
 import com.emvenhance.sdk.model.ResultCode;
 import java.io.ByteArrayOutputStream;
 import java.util.Locale;
@@ -132,9 +132,10 @@ public final class SdkMapper {
         response.setTc(emv.getTc());
         response.setIssuerName(emv.getIssuerName());
         response.setHasPin(emv.isHasPin());
-        response.setPinEnterMode(PinEnterMode.fromIndex(emv.getPinEnterMode()));
+        response.setPinEnterMode(emv.getPinEnterMode());
         response.setCardType(toCardType(emv.getEntryMethod(), emv.isFallback()));
-        response.setEmvResult(toEmvTransResult(emv.getEmvOutcome()));
+        response.setEmvResult(emv.getEmvResult() != null
+                ? emv.getEmvResult() : EmvTransResult.EMV_ONLINE_REQUEST);
         response.setValuesOfTagList(emv.getTagValues());
         return response;
     }
@@ -158,29 +159,6 @@ public final class SdkMapper {
                 return CardType.KEY_ENTRY;
             default:
                 return CardType.UNKNOWN;
-        }
-    }
-
-    @NonNull
-    public static EmvTransResult toEmvTransResult(
-            @Nullable EmvTransactionResult.EmvOutcome outcome) {
-        if (outcome == null) {
-            return EmvTransResult.EMV_ONLINE_REQUEST;
-        }
-        switch (outcome) {
-            case ONLINE_APPROVED:
-                return EmvTransResult.ONLINE_APPROVED;
-            case ONLINE_DENIED:
-                return EmvTransResult.ONLINE_DENIED;
-            case OFFLINE_APPROVED:
-                return EmvTransResult.OFFLINE_APPROVED;
-            case OFFLINE_DENIED:
-                return EmvTransResult.OFFLINE_DENIED;
-            case ABORT_TERMINATED:
-                return EmvTransResult.ABORT_TERMINATED;
-            case EMV_ONLINE_REQUEST:
-            default:
-                return EmvTransResult.EMV_ONLINE_REQUEST;
         }
     }
 

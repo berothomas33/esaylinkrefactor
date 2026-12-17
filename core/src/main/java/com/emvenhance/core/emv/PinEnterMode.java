@@ -1,11 +1,11 @@
-package com.emvenhance.sdk.model;
+package com.emvenhance.core.emv;
 
 /**
- * CVM / PIN entry mode reported on a transaction result.
- * Indices match {@code momkn_card_acceptance}'s {@code PinEnterMode} and host CVM codes.
+ * The cardholder verification the card ended with. The byte values are EasyLink's and the host's
+ * CVM codes; the SDK returns this type to the host app unchanged
+ * ({@code TransResponse.getPinEnterMode()}).
  */
 public enum PinEnterMode {
-
     NO_CVM((byte) 0),
     SIGNATURE((byte) 1),
     ONLINE((byte) 2),

@@ -6,6 +6,7 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 import com.emvenhance.core.card.EntryMethod;
+import com.emvenhance.core.card.EntryMode;
 import com.emvenhance.core.emv.Field55;
 import com.emvenhance.core.transaction.TransactionConfig;
 import com.emvenhance.core.transaction.TransactionType;
@@ -16,9 +17,9 @@ public class CoreSdkExtensionsTest {
 
     @Test
     public void bitmaskAllowsThreeReadersAndExcludesManual() {
-        int readersOnly = TransactionConfig.MODE_FLAG_MAGNETIC
-                | TransactionConfig.MODE_FLAG_CHIP
-                | TransactionConfig.MODE_FLAG_CONTACTLESS;
+        int readersOnly = EntryMode.MAG.mode
+                | EntryMode.INSERT.mode
+                | EntryMode.CLSS.mode;
         TransactionConfig config = new TransactionConfig(TransactionType.SALE, 10_000L, EntryMethod.ANY)
                 .withAllowedModesMask(readersOnly);
 
