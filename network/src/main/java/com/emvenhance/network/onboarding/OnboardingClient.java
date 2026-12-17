@@ -104,7 +104,7 @@ public final class OnboardingClient {
             Log.i(TAG, "RKI onboarding confirmed — TDK and TPK in the PED");
 
             EasyLog.i("SA", "NET", "service account [7 token] createToken with "
-                    + EasyLog.secret(serviceAccount));
+                    + EasyLog.full(serviceAccount));
             CreateTokenResponse tokenResponse = createToken(headers, serviceAccount).blockingGet();
             EasyLog.i("SA", "NET", "service account [7 token] response status "
                     + tokenResponse.getStatusCode() + " " + tokenResponse.getMessage());
@@ -171,10 +171,10 @@ public final class OnboardingClient {
             throw new OnboardingException(onboarding.getStatusCode(), "Onboarding response missing keys");
         }
         EasyLog.i("SA", "NET", "service account [1 receive] from onboarding, encrypted under APP_TDK: "
-                + data.getServiceAccount().length() + " hex chars");
+                + data.getServiceAccount().length() + " hex chars: " + data.getServiceAccount());
         String serviceAccount = PedEnvelopeCrypto.decrypt(Key.APP_TDK, data.getServiceAccount());
         EasyLog.i("SA", "NET", "service account [2 decrypt] with APP_TDK (AES-CBC in the PED, IV in"
-                + " front, PKCS#7): " + EasyLog.secret(serviceAccount));
+                + " front, PKCS#7): " + EasyLog.full(serviceAccount));
         String signed = data.getTransactionKey() + data.getTransactionKeyKcv() + data.getPinKey()
                 + data.getPinKeyKcv() + serviceAccount;
         String hmacKey = sn + HostAppKeys.SYSTEM_APP_KEY + HostAppKeys.AGGREGATOR_APP_KEY;
@@ -234,7 +234,7 @@ public final class OnboardingClient {
         EasyLog.i("SA", "NET", "access token " + (accessToken == null ? "missing" : "expired")
                 + ": reading the service account to request a new one");
         String serviceAccount = state.getServiceAccount();
-        EasyLog.i("SA", "NET", "service account [7 token] refresh with " + EasyLog.secret(serviceAccount));
+        EasyLog.i("SA", "NET", "service account [7 token] refresh with " + EasyLog.full(serviceAccount));
         if (serviceAccount == null) {
             return Single.error(new OnboardingException(0,
                     "No service account on file — full onboarding must complete before a token can be refreshed"));

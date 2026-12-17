@@ -113,7 +113,7 @@ public final class OnboardingState {
 
     /** Stored under the POS master key; plain only when the vendor has none (logged). */
     private void save(String key, String plain) {
-        EasyLog.i("SA", "NET", "prefs save " + key + ": plain " + EasyLog.secret(plain));
+        EasyLog.i("SA", "NET", "prefs save " + key + ": plain " + EasyLog.full(plain));
         if (masterKey == null) {
             EasyLog.w("SA", "NET", "prefs save " + key + ": no master key on this vendor, stored PLAIN");
             prefs.edit().putString(key, plain).apply();
@@ -126,7 +126,7 @@ public final class OnboardingState {
                 .apply();
         EasyLog.i("SA", "NET", "prefs save " + key + ": stored encrypted " + message.encrypted.length()
                 + " hex chars, " + key + PADDING_SUFFIX + "=" + message.addedPadding
-                + " (file " + PREFS_NAME + ")");
+                + " (file " + PREFS_NAME + "): " + message.encrypted);
     }
 
     @Nullable
@@ -134,15 +134,15 @@ public final class OnboardingState {
         String stored = prefs.getString(key, null);
         if (stored == null || masterKey == null) {
             EasyLog.i("SA", "NET", "prefs read " + key + ": "
-                    + (stored == null ? "none stored" : "stored PLAIN (no master key) " + EasyLog.secret(stored)));
+                    + (stored == null ? "none stored" : "stored PLAIN (no master key) " + EasyLog.full(stored)));
             return stored;
         }
         int padding = prefs.getInt(key + PADDING_SUFFIX, 0);
         EasyLog.i("SA", "NET", "prefs read " + key + ": encrypted " + stored.length()
-                + " hex chars, padding=" + padding);
+                + " hex chars, padding=" + padding + ": " + stored);
         String plain = masterKey.decryptDataByMasterKey(new EncryptorMessage(stored, padding));
         EasyLog.i("SA", "NET", "prefs read " + key + ": decrypted "
-                + (plain == null ? "FAILED (null)" : EasyLog.secret(plain)));
+                + (plain == null ? "FAILED (null)" : EasyLog.full(plain)));
         return plain;
     }
 
