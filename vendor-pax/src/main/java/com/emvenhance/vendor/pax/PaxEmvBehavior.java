@@ -6,7 +6,9 @@ import android.util.Log;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import com.emvenhance.core.emv.Field55;
+import com.emvenhance.core.emv.PinEnterMode;
 import com.emvenhance.core.card.CardPresence;
+import com.emvenhance.core.emv.EmvTransResult;
 import com.emvenhance.core.emv.EmvTransactionResult;
 import com.emvenhance.core.card.EntryMethod;
 import com.emvenhance.core.transaction.TransactionConfig;
@@ -141,8 +143,8 @@ public class PaxEmvBehavior extends AbstractEmvBehavior
                 .maskedPan(PaxCardData.maskPan(pan))
                 .pinBlock(pinBlockHex)
                 .hasPin(true)
-                .pinEnterMode(EmvTransactionResult.CVM_ONLINE_PIN)
-                .emvOutcome(EmvTransactionResult.EmvOutcome.EMV_ONLINE_REQUEST)
+                .pinEnterMode(PinEnterMode.ONLINE)
+                .emvResult(EmvTransResult.EMV_ONLINE_REQUEST)
                 .entryMethod(EntryMethod.CONTACTLESS)
                 .build();
         activeConfig = config.withPan(pan)
@@ -1467,9 +1469,9 @@ public class PaxEmvBehavior extends AbstractEmvBehavior
                     .cardHolderName(holder)
                     .issuerName(activeCard.isManual() ? "MANUAL" : "MAG")
                     .hasPin(false)
-                    .pinEnterMode(EmvTransactionResult.CVM_NO_CVM)
+                    .pinEnterMode(PinEnterMode.NO_CVM)
                     .fallback(tx.fallbackAttempt)
-                    .emvOutcome(EmvTransactionResult.EmvOutcome.EMV_ONLINE_REQUEST)
+                    .emvResult(EmvTransResult.EMV_ONLINE_REQUEST)
                     .entryMethod(activeCard.getEntryMethod())
                     .build();
             return config.withPan(pan).withEmvResult(nonEmv);
@@ -1498,8 +1500,8 @@ public class PaxEmvBehavior extends AbstractEmvBehavior
                 ? currentResult.getCvmResult() : CvmResultEnum.CVM_NO_CVM;
         boolean hasPin = onlinePinBlockHex != null
                 || cvmResult == CvmResultEnum.CVM_OFFLINE_PIN;
-        byte pinEnterMode = toPinEnterMode(cvmResult, onlinePinBlockHex);
-        EmvTransactionResult.EmvOutcome outcome = toEmvOutcome(
+        PinEnterMode pinEnterMode = toPinEnterMode(cvmResult, onlinePinBlockHex);
+        EmvTransResult outcome = toEmvTransResult(
                 currentResult != null ? currentResult.getTransResult() : null);
 
         String cid = readKernelTlvHex(TagsTable.CRYPTO);
@@ -1545,53 +1547,53 @@ public class PaxEmvBehavior extends AbstractEmvBehavior
                 .hasPin(hasPin)
                 .pinEnterMode(pinEnterMode)
                 .fallback(tx.fallbackAttempt)
-                .emvOutcome(outcome)
+                .emvResult(outcome)
                 .entryMethod(contactless ? EntryMethod.CONTACTLESS : EntryMethod.CHIP)
                 .tagValues(f55 != null ? f55.tagValues() : null)
                 .build();
     }
 
-    private static byte toPinEnterMode(CvmResultEnum cvmResult, @Nullable String onlinePinBlockHex) {
+    private static PinEnterMode toPinEnterMode(CvmResultEnum cvmResult, @Nullable String onlinePinBlockHex) {
         if (onlinePinBlockHex != null && !onlinePinBlockHex.isEmpty()) {
-            return EmvTransactionResult.CVM_ONLINE_PIN;
+            return PinEnterMode.ONLINE;
         }
         if (cvmResult == null) {
-            return EmvTransactionResult.CVM_NO_CVM;
+            return PinEnterMode.NO_CVM;
         }
         switch (cvmResult) {
             case CVM_ONLINE_PIN:
             case CVM_ONLINE_PIN_SIG:
-                return EmvTransactionResult.CVM_ONLINE_PIN;
+                return PinEnterMode.ONLINE;
             case CVM_OFFLINE_PIN:
-                return EmvTransactionResult.CVM_OFFLINE_PIN;
+                return PinEnterMode.OFFLINE;
             case CVM_SIG:
-                return EmvTransactionResult.CVM_SIGNATURE;
+                return PinEnterMode.SIGNATURE;
             case CVM_CONSUMER_DEVICE:
-                return EmvTransactionResult.CVM_CONSUMER_DEVICE;
+                return PinEnterMode.CUSTOMER_DEVICE;
             case CVM_NO_CVM:
             default:
-                return EmvTransactionResult.CVM_NO_CVM;
+                return PinEnterMode.NO_CVM;
         }
     }
 
-    private static EmvTransactionResult.EmvOutcome toEmvOutcome(@Nullable TransResultEnum result) {
+    private static EmvTransResult toEmvTransResult(@Nullable TransResultEnum result) {
         if (result == null) {
-            return EmvTransactionResult.EmvOutcome.EMV_ONLINE_REQUEST;
+            return EmvTransResult.EMV_ONLINE_REQUEST;
         }
         switch (result) {
             case RESULT_ONLINE_APPROVED:
-                return EmvTransactionResult.EmvOutcome.ONLINE_APPROVED;
+                return EmvTransResult.ONLINE_APPROVED;
             case RESULT_ONLINE_DENIED:
             case RESULT_ONLINE_CARD_DENIED:
-                return EmvTransactionResult.EmvOutcome.ONLINE_DENIED;
+                return EmvTransResult.ONLINE_DENIED;
             case RESULT_OFFLINE_APPROVED:
-                return EmvTransactionResult.EmvOutcome.OFFLINE_APPROVED;
+                return EmvTransResult.OFFLINE_APPROVED;
             case RESULT_OFFLINE_DENIED:
-                return EmvTransactionResult.EmvOutcome.OFFLINE_DENIED;
+                return EmvTransResult.OFFLINE_DENIED;
             case RESULT_REQ_ONLINE:
-                return EmvTransactionResult.EmvOutcome.EMV_ONLINE_REQUEST;
+                return EmvTransResult.EMV_ONLINE_REQUEST;
             default:
-                return EmvTransactionResult.EmvOutcome.ABORT_TERMINATED;
+                return EmvTransResult.ABORT_TERMINATED;
         }
     }
 

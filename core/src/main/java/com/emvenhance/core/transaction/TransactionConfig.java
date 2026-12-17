@@ -2,16 +2,12 @@ package com.emvenhance.core.transaction;
 
 import androidx.annotation.Nullable;
 import com.emvenhance.core.card.EntryMethod;
+import com.emvenhance.core.card.EntryMode;
 import com.emvenhance.core.emv.EmvTransactionResult;
 import java.util.Arrays;
 
 public final class TransactionConfig {
 
-    /** Bitmask flags matching {@code com.emvenhance.sdk.model.EntryMode}. */
-    public static final int MODE_FLAG_MAGNETIC = 0x01;
-    public static final int MODE_FLAG_CHIP = 0x02;
-    public static final int MODE_FLAG_CONTACTLESS = 0x04;
-    public static final int MODE_FLAG_MANUAL = 0x08;
 
     private final TransactionType type;
     private final long amountMinor;
@@ -164,49 +160,49 @@ public final class TransactionConfig {
 
     public boolean isContact() {
         return allowedModesMask != 0
-                ? allowedModesMask == MODE_FLAG_CHIP
+                ? allowedModesMask == EntryMode.INSERT.mode
                 : mode == EntryMethod.CHIP;
     }
 
     public boolean isContactless() {
         return allowedModesMask != 0
-                ? allowedModesMask == MODE_FLAG_CONTACTLESS
+                ? allowedModesMask == EntryMode.CLSS.mode
                 : mode == EntryMethod.CONTACTLESS;
     }
 
     public boolean isMagstripe() {
         return allowedModesMask != 0
-                ? allowedModesMask == MODE_FLAG_MAGNETIC
+                ? allowedModesMask == EntryMode.MAG.mode
                 : mode == EntryMethod.MAGNETIC;
     }
 
     public boolean isManual() {
         return allowedModesMask != 0
-                ? allowedModesMask == MODE_FLAG_MANUAL
+                ? allowedModesMask == EntryMode.KEY_ENTRY.mode
                 : mode == EntryMethod.MANUAL;
     }
 
     public boolean allowsChip() {
         return allowedModesMask != 0
-                ? (allowedModesMask & MODE_FLAG_CHIP) != 0
+                ? (allowedModesMask & EntryMode.INSERT.mode) != 0
                 : (mode == EntryMethod.CHIP || mode == EntryMethod.ANY);
     }
 
     public boolean allowsContactless() {
         return allowedModesMask != 0
-                ? (allowedModesMask & MODE_FLAG_CONTACTLESS) != 0
+                ? (allowedModesMask & EntryMode.CLSS.mode) != 0
                 : (mode == EntryMethod.CONTACTLESS || mode == EntryMethod.ANY);
     }
 
     public boolean allowsMagstripe() {
         return allowedModesMask != 0
-                ? (allowedModesMask & MODE_FLAG_MAGNETIC) != 0
+                ? (allowedModesMask & EntryMode.MAG.mode) != 0
                 : (mode == EntryMethod.MAGNETIC || mode == EntryMethod.ANY);
     }
 
     public boolean allowsManual() {
         return allowedModesMask != 0
-                ? (allowedModesMask & MODE_FLAG_MANUAL) != 0
+                ? (allowedModesMask & EntryMode.KEY_ENTRY.mode) != 0
                 : (mode == EntryMethod.MANUAL || mode == EntryMethod.ANY);
     }
 

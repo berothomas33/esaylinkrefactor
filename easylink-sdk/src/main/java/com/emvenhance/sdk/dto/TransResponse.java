@@ -4,9 +4,9 @@ import android.os.Parcel;
 import android.os.Parcelable;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import com.emvenhance.core.emv.EmvTransResult;
+import com.emvenhance.core.emv.PinEnterMode;
 import com.emvenhance.sdk.model.CardType;
-import com.emvenhance.sdk.model.EmvTransResult;
-import com.emvenhance.sdk.model.PinEnterMode;
 import java.util.LinkedHashMap;
 import java.util.Map;
 

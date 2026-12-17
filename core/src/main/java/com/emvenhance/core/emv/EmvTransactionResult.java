@@ -9,23 +9,6 @@ import java.util.Map;
 
 public final class EmvTransactionResult {
 
-    /** CVM / PIN entry mode constants matching EasyLink & host CVM codes. */
-    public static final byte CVM_NO_CVM = 0;
-    public static final byte CVM_SIGNATURE = 1;
-    public static final byte CVM_ONLINE_PIN = 2;
-    public static final byte CVM_OFFLINE_PIN = 3;
-    public static final byte CVM_CONSUMER_DEVICE = 4;
-    public static final byte CVM_UNRECOGNIZED = -1;
-
-    public enum EmvOutcome {
-        ONLINE_APPROVED,
-        ONLINE_DENIED,
-        OFFLINE_APPROVED,
-        OFFLINE_DENIED,
-        EMV_ONLINE_REQUEST,
-        ABORT_TERMINATED
-    }
-
     @Nullable
     private final String pan;
     @Nullable
@@ -65,10 +48,11 @@ public final class EmvTransactionResult {
     @Nullable
     private final String issuerName;
     private final boolean hasPin;
-    private final byte pinEnterMode;
+    @NonNull
+    private final PinEnterMode pinEnterMode;
     private final boolean fallback;
     @Nullable
-    private final EmvOutcome emvOutcome;
+    private final EmvTransResult emvResult;
     private final EntryMethod entryMethod;
     @NonNull
     private final Map<byte[], byte[]> tagValues;
@@ -96,7 +80,7 @@ public final class EmvTransactionResult {
         this.hasPin = b.hasPin;
         this.pinEnterMode = b.pinEnterMode;
         this.fallback = b.fallback;
-        this.emvOutcome = b.emvOutcome;
+        this.emvResult = b.emvResult;
         this.entryMethod = b.entryMethod;
         this.tagValues = b.tagValues != null
                 ? Collections.unmodifiableMap(new LinkedHashMap<>(b.tagValues))
@@ -202,7 +186,8 @@ public final class EmvTransactionResult {
         return hasPin;
     }
 
-    public byte getPinEnterMode() {
+    @NonNull
+    public PinEnterMode getPinEnterMode() {
         return pinEnterMode;
     }
 
@@ -211,8 +196,8 @@ public final class EmvTransactionResult {
     }
 
     @Nullable
-    public EmvOutcome getEmvOutcome() {
-        return emvOutcome;
+    public EmvTransResult getEmvResult() {
+        return emvResult;
     }
 
     public EntryMethod getEntryMethod() {
@@ -264,10 +249,10 @@ public final class EmvTransactionResult {
         @Nullable
         private String issuerName;
         private boolean hasPin;
-        private byte pinEnterMode = CVM_NO_CVM;
+        private PinEnterMode pinEnterMode = PinEnterMode.NO_CVM;
         private boolean fallback;
         @Nullable
-        private EmvOutcome emvOutcome;
+        private EmvTransResult emvResult;
         private EntryMethod entryMethod = EntryMethod.CHIP;
         @Nullable
         private Map<byte[], byte[]> tagValues;
@@ -372,8 +357,8 @@ public final class EmvTransactionResult {
             return this;
         }
 
-        public Builder pinEnterMode(byte pinEnterMode) {
-            this.pinEnterMode = pinEnterMode;
+        public Builder pinEnterMode(@Nullable PinEnterMode pinEnterMode) {
+            this.pinEnterMode = pinEnterMode != null ? pinEnterMode : PinEnterMode.NO_CVM;
             return this;
         }
 
@@ -382,8 +367,8 @@ public final class EmvTransactionResult {
             return this;
         }
 
-        public Builder emvOutcome(@Nullable EmvOutcome emvOutcome) {
-            this.emvOutcome = emvOutcome;
+        public Builder emvResult(@Nullable EmvTransResult emvResult) {
+            this.emvResult = emvResult;
             return this;
         }
 

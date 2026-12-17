@@ -2,6 +2,7 @@ package com.emvenhance.sdk.internal;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import com.emvenhance.core.emv.EmvTransResult;
 import com.emvenhance.core.host.AuthResult;
 import com.emvenhance.core.host.CommunicationBehavior;
 import com.emvenhance.core.transaction.TransactionConfig;
@@ -12,7 +13,6 @@ import com.emvenhance.sdk.dto.BaseResponse;
 import com.emvenhance.sdk.dto.CompleteTransRequest;
 import com.emvenhance.sdk.dto.TransResponse;
 import com.emvenhance.sdk.model.CardType;
-import com.emvenhance.sdk.model.EmvTransResult;
 import com.emvenhance.sdk.model.ResultCode;
 import io.reactivex.rxjava3.core.Single;
 import java.util.concurrent.CountDownLatch;
