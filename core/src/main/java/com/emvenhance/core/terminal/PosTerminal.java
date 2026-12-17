@@ -12,6 +12,7 @@ import com.emvenhance.core.host.CommunicationBehavior;
 import com.emvenhance.core.host.PrinterBehavior;
 import com.emvenhance.core.param.EmvParams;
 import com.emvenhance.core.emv.ApduTrace;
+import com.emvenhance.core.util.EasyLog;
 import com.emvenhance.core.util.EmvLog;
 import io.reactivex.rxjava3.core.Observable;
 import io.reactivex.rxjava3.core.Scheduler;
@@ -27,6 +28,7 @@ import java.util.UUID;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
 public abstract class PosTerminal {
@@ -43,6 +45,9 @@ public abstract class PosTerminal {
             Schedulers.from(Executors.newSingleThreadExecutor());
 
     private final AtomicReference<Transaction> current = new AtomicReference<>();
+
+    /** Numbers the transactions of this process (tx#1, tx#2...) so one sale can be followed in the log. */
+    private static final AtomicInteger TRANSACTION_IDS = new AtomicInteger();
 
     protected PosTerminal(AbstractEmvBehavior behavior,
             CommunicationBehavior communication,
@@ -71,6 +76,15 @@ public abstract class PosTerminal {
         }
         AuthResult result;
         CommunicationBehavior activeComm = transaction != null ? transaction.comm() : communication;
+        String tx = transaction != null ? transaction.tag() : "tx#?";
+        long askedAt = System.currentTimeMillis();
+        EasyLog.i("5.0", "CORE", tx + " online: request " + sent.getAsyncRequestId()
+                + (pinRequired != null ? " (Single Tap resend, with the PIN)" : "")
+                + " -> " + activeComm.getClass().getSimpleName()
+                + " closesAtHost=" + activeComm.closesAtHost()
+                + " iccData=" + EasyLog.len(sent.getIccData())
+                + " pan=" + EasyLog.pan(sent.getPan())
+                + " pinBlock=" + EasyLog.has(sent.getOnlinePinBlock()));
         try {
             result = activeComm.connectToHost(sent)
                     .timeout(onlineTimeoutMs(), TimeUnit.MILLISECONDS)
@@ -81,10 +95,24 @@ public abstract class PosTerminal {
         if (request != null) {
             request.answer = result;
         }
+        EasyLog.i("7.0", "CORE", tx + " online: answer after "
+                + (System.currentTimeMillis() - askedAt) + " ms: " + describe(result));
         publish(TransactionStepEvent.builder(TransactionStep.ONLINE_COMPLETED)
                 .put(TransactionStepEvent.KEY_RESULT, result.getMessage())
                 .build());
         return result;
+    }
+
+    private static String describe(AuthResult answer) {
+        String state = answer.isApproved() ? "APPROVED" : answer.isNotSent() ? "NOT_SENT"
+                : answer.isFailed() ? "FAILED" : answer.isPinRequired() ? "PIN_REQUIRED"
+                : "DECLINED";
+        return state + " rc=" + answer.getResponseCode()
+                + " authCode=" + EasyLog.has(answer.getAuthCode())
+                + " arpc=" + (answer.getArpc() != null ? answer.getArpc().length + "B" : "-")
+                + " scripts=" + (answer.getIssuerScript() != null
+                        ? answer.getIssuerScript().length + "B" : "-")
+                + " msg=" + answer.getMessage();
     }
 
     private static AuthResult failureOf(Exception e) {
@@ -141,8 +169,17 @@ public abstract class PosTerminal {
                 communicationOverride != null ? communicationOverride : communication);
         if (!current.compareAndSet(null, transaction)) {
             EmvLog.d("POS terminal is busy: the previous transaction hasn't finished");
+            Transaction running = current.get();
+            EasyLog.w("2.4", "CORE", transaction.tag() + " refused: the terminal is busy with "
+                    + (running != null ? running.tag() : "another transaction"));
             throw new TerminalBusyException();
         }
+        EasyLog.i("2.4", "CORE", transaction.tag() + " started: " + config.getType()
+                + " amount=" + config.getAmountMinor()
+                + " mode=" + config.getMode()
+                + " modesMask=0x" + Integer.toHexString(config.getAllowedModesMask())
+                + " pinOnly=" + config.isPinOnly()
+                + " host=" + transaction.comm().getClass().getSimpleName());
         transaction.begin();
         return transaction;
     }
@@ -221,6 +258,8 @@ public abstract class PosTerminal {
         // would forget the decision and the transaction would look like it is still running.
         private final ReplaySubject<TransactionStepEvent> steps = ReplaySubject.create();
         private final List<OnlineRequest> online = new ArrayList<>();
+        private final int id = TRANSACTION_IDS.incrementAndGet();
+        private final long createdAt = System.currentTimeMillis();
 
         private Transaction(TransactionConfig config, CommunicationBehavior activeCommunication) {
             this.config = config;
@@ -230,6 +269,16 @@ public abstract class PosTerminal {
 
         CommunicationBehavior comm() {
             return activeCommunication;
+        }
+
+        /** This transaction's number in the process, for the log. */
+        public int getId() {
+            return id;
+        }
+
+        /** "tx#3", how the log names this transaction. */
+        public String tag() {
+            return "tx#" + id;
         }
 
         private final class TransactionStepObserver extends DisposableObserver<TransactionStepEvent> {
@@ -283,6 +332,9 @@ public abstract class PosTerminal {
                     return;
                 }
                 EmvLog.d("TransactionStep: " + event);
+                EasyLog.i(stepNumber(event.getStep()), "CORE",
+                        tag() + " step " + event.toLogString()
+                                + " (+" + (System.currentTimeMillis() - createdAt) + " ms)");
                 traceTransactionStep(event);
                 steps.onNext(event);
             }
@@ -362,6 +414,7 @@ public abstract class PosTerminal {
                 }
             } catch (Throwable t) {
                 t.printStackTrace();
+                EasyLog.e("9.0", "CORE", tag() + " the EMV flow threw", t);
                 fail(t.getMessage() != null ? t.getMessage() : "Transaction failed");
             } finally {
                 if (isRunning()) {
@@ -406,6 +459,8 @@ public abstract class PosTerminal {
                 }
             }
             current.compareAndSet(this, null);
+            EasyLog.i("9.1", "CORE", tag() + " terminal free again after "
+                    + (System.currentTimeMillis() - createdAt) + " ms");
             TransactionStepEvent decision = decision();
             TransactionStep end = decision.getStep().endOfDecision();
             publish(end == TransactionStep.ERROR
@@ -520,6 +575,38 @@ public abstract class PosTerminal {
 
         OnlineRequest(TransactionConfig sent) {
             this.sent = sent;
+        }
+    }
+
+    /** Where a transaction step falls in the payment, for the log's step numbers. */
+    static String stepNumber(TransactionStep step) {
+        switch (step) {
+            case IDLE:
+            case TRANSACTION_STARTED:
+                return "2.5";
+            case WAITING_FOR_CARD:
+            case CARD_DETECTED:
+                return "3.2";
+            case APPLICATION_SELECTED:
+            case CARD_READ:
+            case CARDHOLDER_VERIFIED:
+                return "4.0";
+            case ONLINE_REQUIRED:
+            case ONLINE_PROCESSING:
+                return "5.0";
+            case SINGLE_TAP_PIN_REQUIRED:
+                return "6.0";
+            case ONLINE_COMPLETED:
+            case APPROVED:
+            case DECLINED:
+            case FAILED:
+                return "7.3";
+            case ACKNOWLEDGING:
+            case REVERSING:
+            case CLOSING_COMPLETED:
+                return "8.0";
+            default:
+                return "9.0";
         }
     }
 

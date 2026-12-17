@@ -1,4 +1,5 @@
 package com.emvenhance.core.emv;
+import com.emvenhance.core.util.EasyLog;
 import com.emvenhance.core.util.EmvLog;
 
 import androidx.annotation.Nullable;
@@ -26,6 +27,7 @@ public final class EmvEngine {
     public void notifyEmvStep(EmvStep step, @Nullable String detail) {
         EmvStepEvent event = new EmvStepEvent(step, detail);
         EmvLog.d("EmvStep: " + event);
+        EasyLog.i("4.1", "CORE", "EMV stage " + event);
         apduTrace.kernelStep(event.toString());
         emvSteps.onNext(event);
     }

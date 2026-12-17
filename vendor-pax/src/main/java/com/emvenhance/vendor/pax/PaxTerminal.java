@@ -5,6 +5,7 @@ import com.emvenhance.core.host.CommunicationBehavior;
 import com.emvenhance.core.host.PrinterBehavior;
 import com.emvenhance.core.param.EmvParams;
 import com.emvenhance.core.terminal.PosTerminal;
+import com.emvenhance.core.util.EasyLog;
 import com.emvenhance.network.SaleCommunicationBehavior;
 import com.emvenhance.settings.PinBypassSettings;
 import com.pax.commonlib.application.BaseApplication;
@@ -66,8 +67,11 @@ public class PaxTerminal extends PosTerminal {
 
     @Override
     protected void initializeVendor() {
+        long start = System.currentTimeMillis();
         PaxHardwarePermissions.logGrantState();
         PaxSetup.ensureEmvConfigInitialized();
         LogUtils.i(TAG, "PAX terminal initialized");
+        EasyLog.i("0.5", "PAX", "EMV configuration ready in "
+                + (System.currentTimeMillis() - start) + " ms");
     }
 }

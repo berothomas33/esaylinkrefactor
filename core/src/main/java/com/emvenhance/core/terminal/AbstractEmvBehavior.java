@@ -12,6 +12,7 @@ import com.emvenhance.core.emv.EmvStepEvent;
 import com.emvenhance.core.transaction.TransactionStep;
 import com.emvenhance.core.transaction.TransactionStepEvent;
 import com.emvenhance.core.host.AuthResult;
+import com.emvenhance.core.util.EasyLog;
 import com.emvenhance.core.util.EmvLog;
 import io.reactivex.rxjava3.disposables.CompositeDisposable;
 import io.reactivex.rxjava3.observers.DisposableObserver;
@@ -120,11 +121,15 @@ public abstract class AbstractEmvBehavior implements EmvBehavior {
             return null;
         }
         engine.apduTrace().transactionEvent("RETRY #" + ++retryCount);
+        EasyLog.i("3.3", "CORE", (transaction != null ? transaction.tag() : "tx#?") + " card search again, retry #" + retryCount
+                + " mode=" + retry.getMode());
         engine.apduTrace().beginAttempt();
         return retry;
     }
 
     protected final void requestRetry(TransactionConfig adjustedConfig, @Nullable String prompt) {
+        EasyLog.w("3.3", "CORE", "retry asked: mode=" + adjustedConfig.getMode()
+                + " prompt=" + prompt);
         pendingRetry = adjustedConfig;
         retryPrompt = prompt;
     }
@@ -298,6 +303,9 @@ public abstract class AbstractEmvBehavior implements EmvBehavior {
             this.lastField55 = field55;
             String summary = field55.describe(activeCard.isContactless() ? "contactless" : "contact");
             EmvLog.d(summary);
+            EasyLog.i("4.4", "CORE", "field 55 for the host ("
+                    + (activeCard.isContactless() ? "contactless" : "contact") + "): "
+                    + field55.describeForLog());
             engine.apduTrace().note("EMV", summary);
             if (field55.isEmpty()) {
                 return bankAnswer = AuthResult.failed("Online failed: no chip data (field 55) to send");
@@ -524,6 +532,7 @@ public abstract class AbstractEmvBehavior implements EmvBehavior {
             if (isStale("onSearchTimeout")) {
                 return;
             }
+            EasyLog.w("3.2", "CORE", owner.tag() + " card search timed out");
             owner.fail("No card presented — card search timed out");
         }
 
@@ -532,6 +541,7 @@ public abstract class AbstractEmvBehavior implements EmvBehavior {
             if (isStale("onSearchCancelled")) {
                 return;
             }
+            EasyLog.w("3.2", "CORE", owner.tag() + " card search cancelled");
             owner.fail("Card search cancelled");
         }
 
@@ -540,6 +550,7 @@ public abstract class AbstractEmvBehavior implements EmvBehavior {
             if (isStale("onReaderError")) {
                 return;
             }
+            EasyLog.w("3.2", "CORE", owner.tag() + " reader error: " + message);
             owner.fail(message != null ? message : "Reader error");
         }
 

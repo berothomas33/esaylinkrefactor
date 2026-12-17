@@ -81,7 +81,7 @@ public final class CardSearchActivity extends Activity {
         if (shown != null) {
             shown.render(current);
         }
-        SdkLog.d("ui: launching CardSearchActivity");
+        SdkLog.i("2.3", "card search screen: opening (amount=" + amount + ", " + banner + ")");
         Intent intent = new Intent(context, CardSearchActivity.class);
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
         context.startActivity(intent);
@@ -119,6 +119,7 @@ public final class CardSearchActivity extends Activity {
 
     /** The card part is over (data handed to the host, failed or cancelled): close the screen. */
     public static void close() {
+        SdkLog.d("2.3", "card search screen: closing");
         CardSearchActivity shown;
         synchronized (LOCK) {
             finished = true;
@@ -131,6 +132,7 @@ public final class CardSearchActivity extends Activity {
     }
 
     private static void requestCancel() {
+        SdkLog.i("C", "card search screen: Cancel pressed by the cardholder");
         Runnable action;
         synchronized (LOCK) {
             action = cancelAction;
@@ -162,6 +164,7 @@ public final class CardSearchActivity extends Activity {
                 R.string.easylink_method_contactless_subtitle);
         findViewById(R.id.easylink_cancel_button).setOnClickListener(v -> requestCancel());
 
+        SdkLog.d("2.3", "card search screen: shown");
         boolean close;
         State current;
         synchronized (LOCK) {

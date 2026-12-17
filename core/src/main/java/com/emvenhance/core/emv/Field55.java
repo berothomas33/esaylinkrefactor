@@ -142,6 +142,11 @@ public final class Field55 {
         return tagValues;
     }
 
+    /** For the always-on log: sizes and tag numbers only, no values. */
+    public String describeForLog() {
+        return length + " bytes, " + tagValues.size() + " tags, missing: " + missing;
+    }
+
     public String describe(@Nullable String source) {
         return "FIELD 55 (" + (source != null ? source + ", " : "") + length + " bytes)" + present
                 + "\nmissing: " + missing

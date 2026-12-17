@@ -12,6 +12,7 @@ import com.emvenhance.core.emv.EmvTransResult;
 import com.emvenhance.core.emv.EmvTransactionResult;
 import com.emvenhance.core.card.EntryMethod;
 import com.emvenhance.core.transaction.TransactionConfig;
+import com.emvenhance.core.util.EasyLog;
 import com.emvenhance.core.emv.EmvStep;
 import com.emvenhance.core.transaction.TransactionStep;
 import com.emvenhance.core.transaction.TransactionStepEvent;
@@ -129,9 +130,12 @@ public class PaxEmvBehavior extends AbstractEmvBehavior
             return;
         }
         lastContactlessPan = pan;
+        ez("6.0", "Single Tap: PIN only for pan=" + EasyLog.pan(pan) + ", no card read");
         publish(TransactionStepEvent.of(TransactionStep.SINGLE_TAP_PIN_REQUIRED,
                 "Enter online PIN"));
         int ret = onCardHolderPwd(true, false, 0, null);
+        ez("6.0", "Single Tap: PIN entry ret=" + ret
+                + " pinBlock=" + (tx.lastOnlinePinBlock != null ? "yes" : "no"));
         if (ret != RetCode.EMV_OK || tx.lastOnlinePinBlock == null) {
             finishError("Online PIN not entered — cancelled or timed out");
             return;
@@ -293,15 +297,21 @@ public class PaxEmvBehavior extends AbstractEmvBehavior
     /** The application chosen: the dialog's index, or the only one; USER_CANCEL with no answer. */
     private int chooseApplication(@Nullable List<CandidateAID> candList) {
         publish(TransactionStepEvent.of(TransactionStep.APPLICATION_SELECTED));
+        int candidates = candList == null ? 0 : candList.size();
         if (!showsAppSelectDialog(candList)) {
+            ez("4.2", "application: " + candidates + " candidate(s), first one, no dialog");
             return EmvConstant.ContactCallbackStatus.CONTACT_OK;
         }
-        int index = new PaxAppSelectDialog().selectBlocking(
-                PaxAppSelectDialog.labels(candList), () -> !isRunning());
+        List<String> labels = PaxAppSelectDialog.labels(candList);
+        ez("4.2", "application: " + candidates + " candidates " + labels + ", dialog shown");
+        int index = new PaxAppSelectDialog().selectBlocking(labels, () -> !isRunning());
         if (index == AbstractAppSelectDialog.NO_ANSWER) {
             LogUtils.i(TAG, "Application not selected (timed out, cancelled or no screen)");
+            EasyLog.w("4.2", "PAX", "application not selected (timed out, cancelled or no screen)");
             return EmvConstant.ContactCallbackStatus.USER_CANCEL;
         }
+        ez("4.2", "application chosen: #" + index
+                + (index >= 0 && index < labels.size() ? " " + labels.get(index) : ""));
         return index;
     }
 
@@ -575,6 +585,8 @@ public class PaxEmvBehavior extends AbstractEmvBehavior
         CvmResultEnum cvmResult = tx.clsTransResult.getCvmResult();
         int resultCode = tx.clsTransResult.getResultCode();
         TransResultEnum transResultEnum = tx.clsTransResult.getTransResult();
+        ez("4.4", "contactless kernel (1st GENERATE AC): ret=" + resultCode
+                + " result=" + transResultEnum + " cvm=" + cvmResult);
         if (resultCode != RetCode.EMV_OK) {
             markTryAgainOnCommunicationError(resultCode);
             return false;
@@ -700,6 +712,7 @@ public class PaxEmvBehavior extends AbstractEmvBehavior
     private void completeContactlessIssuerAuthentication(OnlineResultWrapper onlineResultWrapper) {
         IssuerRspData issuerRspData = onlineResultWrapper.getIssuerRspData();
         boolean needSecondTap = kernel.contactless.isNeedSecondTap(issuerRspData);
+        ez("7.3", "contactless: host answered, second tap needed=" + needSecondTap);
         if (needSecondTap) {
             onDetect2ndTap();
             tx.clsTransResult = kernel.contactless.completeTransProcess(issuerRspData);
@@ -802,6 +815,8 @@ public class PaxEmvBehavior extends AbstractEmvBehavior
         LogUtils.d(TAG, "result code: " + resultCode
                 + ", trans result: " + transResultEnum
                 + ", cvm result: " + cvmResult);
+        ez("7.3", "contactless outcome: ret=" + resultCode + " result=" + transResultEnum
+                + " cvm=" + cvmResult);
         if (transResultEnum == TransResultEnum.RESULT_CLSS_SEE_PHONE) {
             clsLastNeedSeePhone = true;
             seePhone();
@@ -1012,6 +1027,8 @@ public class PaxEmvBehavior extends AbstractEmvBehavior
         tx.transResult = kernel.contact.startTransProcess();
         int resultCode = tx.transResult.getResultCode();
         TransResultEnum transResultEnum = tx.transResult.getTransResult();
+        ez("4.4", "chip kernel (1st GENERATE AC): ret=" + resultCode
+                + " result=" + transResultEnum + " cvm=" + tx.transResult.getCvmResult());
         if (resultCode != RetCode.EMV_OK) {
             return false;
         }
@@ -1070,7 +1087,12 @@ public class PaxEmvBehavior extends AbstractEmvBehavior
         IssuerRspData issuerRspData = onlineResultWrapper.getIssuerRspData();
         int onlineResultCode = onlineResultWrapper.getResultCode();
         Log.d(TAG, "startContactTransProcess: "+issuerRspData);
+        ez("7.3", "chip: host answer to the card: online result=" + onlineResultCode
+                + " (" + EOnlineResult.APPROVE.getResultCode() + "=approve, "
+                + EOnlineResult.FAILED.getResultCode() + "=failed)");
         TransResult secondTransResult = kernel.contact.completeTransProcess(issuerRspData);
+        ez("7.3", "chip kernel (2nd GENERATE AC): ret=" + secondTransResult.getResultCode()
+                + " result=" + secondTransResult.getTransResult());
 
         tx.transResult.setResultCode(secondTransResult.getResultCode());
         if (onlineResultCode == EOnlineResult.APPROVE.getResultCode()) {
@@ -1128,6 +1150,8 @@ public class PaxEmvBehavior extends AbstractEmvBehavior
         LogUtils.d(TAG, "check result: code = " + resultCode
                 + ", enum = " + transResultEnum.name()
                 + ", cvm = " + cvmResult.name());
+        ez("7.3", "chip outcome: ret=" + resultCode + " result=" + transResultEnum.name()
+                + " cvm=" + cvmResult.name());
         switch (transResultEnum) {
             case RESULT_OFFLINE_APPROVED:
                 offlineApproved();
@@ -1189,6 +1213,7 @@ public class PaxEmvBehavior extends AbstractEmvBehavior
         }
         if (!EmvFlowRuntime.isReady()) {
             LogUtils.e(TAG, "Neptune DAL is not ready — cannot start EMV");
+            EasyLog.w("3.1", "PAX", "Neptune DAL is not ready — cannot start EMV");
             return false;
         }
 
@@ -1211,6 +1236,16 @@ public class PaxEmvBehavior extends AbstractEmvBehavior
                     + (SystemClock.elapsedRealtime() - setUpStart) + " ms");
             kernel.contactReady = SearchMode.isSupportIcc(adjusted);
             kernel.contactlessReady = SearchMode.isWave(adjusted);
+            ez("3.1", "kernel prepared in " + (SystemClock.elapsedRealtime() - setUpStart)
+                    + " ms: type=" + config.getType() + " procCode=" + config.getProcCode()
+                    + " amount=" + config.getAmountMinor()
+                    + " currency=" + CurrencyConverter.getCurrencyCode()
+                    + " asked chip=" + config.allowsChip()
+                    + " contactless=" + config.allowsContactless()
+                    + " -> chip ready=" + kernel.contactReady
+                    + " contactless ready=" + kernel.contactlessReady
+                    + " magstripe=" + config.isMagstripe()
+                    + " fallback=" + tx.fallbackAttempt);
             if (config.allowsContactless() && !kernel.contactlessReady) {
                 engine().apduTrace().note("PICC",
                         "contactless disabled for this transaction: pre-processing failed");
@@ -1222,6 +1257,7 @@ public class PaxEmvBehavior extends AbstractEmvBehavior
             return true;
         } catch (Exception e) {
             LogUtils.e(TAG, "preTransProcess failed", e);
+            EasyLog.e("3.1", "PAX", "kernel pre-processing failed", e);
             return false;
         }
     }
@@ -1232,6 +1268,8 @@ public class PaxEmvBehavior extends AbstractEmvBehavior
         }
         long start = SystemClock.elapsedRealtime();
         kernel.params.getCachedEmvParam();
+        ez("3.1", "EMV parameters loaded from the database in "
+                + (SystemClock.elapsedRealtime() - start) + " ms");
         engine().apduTrace().note("EMV", "terminal initialization (EMV parameters loaded"
                 + " from the database): " + (SystemClock.elapsedRealtime() - start) + " ms");
     }
@@ -1276,6 +1314,8 @@ public class PaxEmvBehavior extends AbstractEmvBehavior
             int contactRet = kernel.contact.preTransProcess(processParamBuilder.create());
             if (contactRet != RetCode.EMV_OK) {
                 LogUtils.e(TAG, "contact pre process failed, ret=" + contactRet);
+                EasyLog.w("3.1", "PAX", "contact pre-processing failed, ret=" + contactRet
+                        + " — chip not offered");
                 searchCardMode = (byte) (searchCardMode & (~SearchMode.INSERT));
             }
         }
@@ -1295,6 +1335,8 @@ public class PaxEmvBehavior extends AbstractEmvBehavior
             if (contactlessRet != RetCode.EMV_OK) {
                 LogUtils.e(TAG, "contactless pre process failed, ret=" + contactlessRet
                         + " — contactless won't be offered for this transaction");
+                EasyLog.w("3.1", "PAX", "contactless pre-processing failed, ret="
+                        + contactlessRet + " — contactless not offered");
                 searchCardMode = (byte) (searchCardMode & (~SearchMode.WAVE));
             }
         }
@@ -1373,12 +1415,23 @@ public class PaxEmvBehavior extends AbstractEmvBehavior
                 .build());
         Byte pinKeyIndex = activeConfig != null ? activeConfig.getPinKeyIndex() : null;
         boolean useAes = activeConfig == null || activeConfig.isUseAesPinBlock();
-        return pinEntry.enter(request,amountMinor, tx, () -> {
+        ez("4.3", "PIN pad: " + (request.online ? "online" : "offline") + " PIN"
+                + " bypass=" + pinEntry.bypassAllowed(request)
+                + " triesLeft=" + request.leftTimes
+                + " keyIndex=" + pinKeyIndex + " aes=" + useAes);
+        long shownAt = SystemClock.elapsedRealtime();
+        int ret = pinEntry.enter(request,amountMinor, tx, () -> {
             if (activeCard == null) {
                 return lastContactlessPan != null ? lastContactlessPan : "";
             }
             return activeCard.isContactless() ? getContactlessPan() : getContactPan();
         }, pinKeyIndex, useAes);
+        ez("4.3", "PIN pad closed after " + (SystemClock.elapsedRealtime() - shownAt) + " ms: ret="
+                + ret + (ret == RetCode.EMV_OK ? " (entered)"
+                        : ret == EmvConstant.ContactCallbackStatus.NO_PASSWORD ? " (bypassed)"
+                        : " (cancelled / timeout / error)")
+                + (request.online ? " pinBlock=" + (tx.lastOnlinePinBlock != null ? "yes" : "no") : ""));
+        return ret;
     }
 
     /**
@@ -1695,6 +1748,7 @@ public class PaxEmvBehavior extends AbstractEmvBehavior
             return;
         }
         LogUtils.i(TAG, reason);
+        EasyLog.w("3.3", "PAX", reason + " (retries so far: " + retryCount() + ")");
         requestRetry(activeConfig.withMode(mode), prompt);
     }
 
@@ -1742,6 +1796,11 @@ public class PaxEmvBehavior extends AbstractEmvBehavior
     private String readKernelTlvHex(int tag) {
         byte[] value = readKernelTlv(tag);
         return value.length == 0 ? null : ConvertUtils.bcd2Str(value, value.length);
+    }
+
+    /** A line of the always-on log ({@link EasyLog}), source PAX. */
+    private static void ez(String step, String message) {
+        EasyLog.i(step, "PAX", message);
     }
 
     private static String timestamp() {

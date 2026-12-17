@@ -8,6 +8,7 @@ import com.emvenhance.core.host.CommunicationBehavior;
 import com.emvenhance.core.transaction.TransactionConfig;
 import com.emvenhance.core.transaction.TransactionStep;
 import com.emvenhance.core.transaction.TransactionStepEvent;
+import com.emvenhance.core.util.EasyLog;
 import com.emvenhance.sdk.SdkLog;
 import com.emvenhance.sdk.dto.BaseResponse;
 import com.emvenhance.sdk.dto.CompleteTransRequest;
@@ -89,34 +90,51 @@ public final class HostBridge implements CommunicationBehavior {
                 waitingForCompletion.set(true);
             }
 
+            SdkLog.i("5.1", "card data for the host app: cardType=" + response.getCardType()
+                    + " pan=" + EasyLog.pan(response.getPan())
+                    + " expDate=" + EasyLog.has(response.getExpDate())
+                    + " track2=" + EasyLog.has(response.getTrack2())
+                    + " field55=" + EasyLog.len(response.getCardData())
+                    + " tags=" + (response.getValuesOfTagList() != null
+                            ? response.getValuesOfTagList().size() : 0)
+                    + " aid=" + response.getAid()
+                    + " app=" + response.getEmvAppLabel()
+                    + " cvm=" + response.getPinEnterMode()
+                    + " pinBlock=" + EasyLog.has(response.getPinBlock())
+                    + " emvResult=" + response.getEmvResult()
+                    + " tvr=" + response.getTvr() + " tsi=" + response.getTsi());
             deliverStartSuccess(response);
 
             if (!chipNeedsSecondGac) {
-                SdkLog.i("session: non-chip (" + response.getCardType()
-                        + ") — releasing terminal immediately after startTransaction response");
+                SdkLog.i("7.4", "not chip (" + response.getCardType()
+                        + "): no completeTransaction expected, the terminal is released now");
                 // Contactless / magstripe / Single Tap PIN: acceptance app never calls
                 // completeTransaction(), so release the terminal immediately with no 2nd tap.
                 return AuthResult.approved("", "00", null, null);
             }
 
-            SdkLog.i("session: chip (INSERT) — waiting up to " + completeTimeoutMs
-                    + " ms for completeTransaction");
+            SdkLog.i("6.0", "chip: waiting up to " + completeTimeoutMs
+                    + " ms for the host app's bank answer (completeTransaction)");
+            long waitStart = System.currentTimeMillis();
             try {
                 boolean answered = completionLatch.await(completeTimeoutMs, TimeUnit.MILLISECONDS);
                 waitingForCompletion.set(false);
                 if (!answered) {
-                    SdkLog.w("session: timed out waiting for completeTransaction");
+                    SdkLog.w("7.2", "no completeTransaction after " + completeTimeoutMs
+                            + " ms: the card gets 'online failed'");
                     return AuthResult.failed("Timed out waiting for completeTransaction");
                 }
                 AuthResult answer = completionAnswer.get();
-                SdkLog.i("session: completeTransaction answer received (approved="
-                        + (answer != null && answer.isApproved()) + ")");
+                SdkLog.i("7.2", "bank answer reached the card after "
+                        + (System.currentTimeMillis() - waitStart) + " ms: approved="
+                        + (answer != null && answer.isApproved())
+                        + " rc=" + (answer != null ? answer.getResponseCode() : null));
                 return answer != null ? answer
                         : AuthResult.failed("No completion response provided");
             } catch (InterruptedException e) {
                 waitingForCompletion.set(false);
                 Thread.currentThread().interrupt();
-                SdkLog.w("session: interrupted while waiting for completeTransaction");
+                SdkLog.w("7.2", "interrupted while waiting for completeTransaction");
                 return AuthResult.failed("Interrupted while waiting for completeTransaction");
             }
         });
@@ -154,6 +172,7 @@ public final class HostBridge implements CommunicationBehavior {
     /** Unblocks any waiting chip session cleanly on cancellation or client crash. */
     public void cancelPendingCompletion(@NonNull String reason) {
         if (waitingForCompletion.compareAndSet(true, false)) {
+            SdkLog.w("9.0", "chip completion abandoned: " + reason);
             completionAnswer.compareAndSet(null, AuthResult.declined("17", reason));
             completionLatch.countDown();
         }
@@ -180,6 +199,10 @@ public final class HostBridge implements CommunicationBehavior {
     private void onTransactionEnded(TransactionStepEvent endEvent) {
         callbacks.onUiDismiss();
         TransactionStep step = endEvent.getStep();
+        SdkLog.i("9.2", "transaction ended: " + step
+                + " cardDataDelivered=" + startDelivered.get()
+                + " terminalApproved=" + approvedByTerminal
+                + (declineReason != null ? " reason=" + declineReason : ""));
         String message = extractError(endEvent, step.getLabel());
 
         if (!startDelivered.get()) {
@@ -245,6 +268,8 @@ public final class HostBridge implements CommunicationBehavior {
 
     private void deliverStartFailure(BaseResponse error) {
         if (startDelivered.compareAndSet(false, true)) {
+            SdkLog.w("9.0", "ended before card data reached the host app: "
+                    + error.getResultCode() + " " + error.getResultMessage());
             callbacks.onUiDismiss();
             callbacks.onStartFailure(error);
         }

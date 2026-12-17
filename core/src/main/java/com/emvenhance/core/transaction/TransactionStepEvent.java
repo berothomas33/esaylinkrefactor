@@ -1,6 +1,7 @@
 package com.emvenhance.core.transaction;
 
 import androidx.annotation.Nullable;
+import com.emvenhance.core.util.EasyLog;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
@@ -103,6 +104,33 @@ public final class TransactionStepEvent {
     public String getString(String key) {
         Object v = data.get(key);
         return v != null ? v.toString() : "—";
+    }
+
+    /**
+     * This step for the always-on log: the PAN masked, the cardholder name left out, the ICC data
+     * as its length. Never {@link #toString()}, which carries them in clear.
+     */
+    public String toLogString() {
+        StringBuilder sb = new StringBuilder(step.name());
+        if (message != null && !message.equals(step.getLabel())) {
+            sb.append(": ").append(message);
+        }
+        for (Map.Entry<String, Object> e : data.entrySet()) {
+            String key = e.getKey();
+            Object value = e.getValue();
+            String shown;
+            if (KEY_PAN.equals(key)) {
+                shown = EasyLog.pan(value != null ? value.toString() : null);
+            } else if (KEY_ICC_DATA.equals(key)) {
+                shown = EasyLog.len(value != null ? value.toString() : null);
+            } else if (KEY_CARDHOLDER_NAME.equals(key)) {
+                shown = value != null && !value.toString().trim().isEmpty() ? "<set>" : "-";
+            } else {
+                shown = String.valueOf(value);
+            }
+            sb.append(' ').append(key).append('=').append(shown);
+        }
+        return sb.toString();
     }
 
     @Override

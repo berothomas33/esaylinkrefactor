@@ -9,6 +9,7 @@ import com.emvenhance.core.param.EmvParams;
 import com.emvenhance.core.terminal.PosTerminal;
 import com.emvenhance.core.terminal.TerminalBusyException;
 import com.emvenhance.core.transaction.TransactionConfig;
+import com.emvenhance.core.util.EasyLog;
 import com.emvenhance.sdk.callback.TransactionCallback;
 import com.emvenhance.sdk.callback.UpdateParameterCallback;
 import com.emvenhance.sdk.dto.BaseResponse;
@@ -59,6 +60,8 @@ public final class EmvTerminalClient implements EmvTerminalClientInterface {
 
     @Nullable
     private ActiveSession activeSession;
+    /** When the last card data went to the host app; the gap to completeTransaction is its bank call. */
+    private volatile long cardHandedAt;
 
     private EmvTerminalClient(@NonNull Context appContext, @NonNull PosTerminal terminal) {
         this.appContext = appContext;
@@ -75,10 +78,15 @@ public final class EmvTerminalClient implements EmvTerminalClientInterface {
     public static EmvTerminalClientInterface getInstance(@NonNull Context context) {
         synchronized (INSTANCE_LOCK) {
             if (instance == null) {
+                long start = System.currentTimeMillis();
+                SdkLog.i("0.2", "EasyLink SDK " + BuildConfig.SDK_VERSION + ": first getInstance() from "
+                        + SdkLog.caller() + ", setting up the terminal");
                 Application app = (Application) context.getApplicationContext();
                 VendorApplication.attach(app);
+                SdkLog.i("0.3", "vendor attached to " + app.getClass().getName());
                 instance = new EmvTerminalClient(app, TerminalFactory.create(app));
-                SdkLog.i("EmvTerminalClient created (in-process terminal)");
+                SdkLog.i("0.3", "terminal ready in " + (System.currentTimeMillis() - start)
+                        + " ms (in-process, " + instance.terminal.getClass().getSimpleName() + ")");
             }
             return instance;
         }
@@ -100,26 +108,39 @@ public final class EmvTerminalClient implements EmvTerminalClientInterface {
     public void startTransaction(@NonNull TransRequest request,
             @NonNull TransactionCallback callback) {
         if (request == null) {
-            SdkLog.w("server.startTransaction(): null request rejected");
+            SdkLog.w("2.1", "startTransaction: null request rejected");
             deliverTxFailure(callback, ResultCode.INVALID_REQUEST, "TransRequest is null");
             return;
         }
-        SdkLog.i("server.startTransaction(): amount=" + request.getAmount()
+        SdkLog.i("2.1", "startTransaction from " + SdkLog.caller()
+                + ": amount=" + request.getAmount()
                 + " procCode=" + request.getProcessingCode()
                 + " entryMode=0x" + Integer.toHexString(request.getEntryMode() & 0xFF)
-                + " keyIndex=" + (request.getKeyIndex() & 0xFF));
+                + " tags=" + (request.getTagList() != null ? request.getTagList().length : 0)
+                + " keyIndex=" + (request.getKeyIndex() & 0xFF)
+                + " pinBlock=" + request.getPinBlockEncryptType()
+                + " currency=" + request.getCurrencyLanguage() + "_" + request.getCurrencyCountry()
+                + " reference=" + EasyLog.has(request.getReferenceNumber())
+                + " terminalBusy=" + terminal.isBusy());
         TransactionConfig config;
         try {
             config = SdkMapper.toTransactionConfig(request);
         } catch (SdkMapper.InvalidAmountException e) {
-            SdkLog.w("server.startTransaction(): invalid amount — " + e.getMessage());
+            SdkLog.w("2.2", "startTransaction: invalid amount — " + e.getMessage());
             deliverTxFailure(callback, ResultCode.INVALID_AMOUNT, e.getMessage());
             return;
         } catch (RuntimeException e) {
-            SdkLog.w("server.startTransaction(): invalid request — " + e.getMessage());
+            SdkLog.w("2.2", "startTransaction: invalid request — " + e.getMessage());
             deliverTxFailure(callback, ResultCode.INVALID_REQUEST, e.getMessage());
             return;
         }
+
+        SdkLog.i("2.2", "mapped to: " + config.getType() + " amount=" + config.getAmountMinor()
+                + " modesMask=0x" + Integer.toHexString(config.getAllowedModesMask())
+                + " pinOnly(Single Tap)=" + config.isPinOnly()
+                + " pinKeyIndex=" + config.getPinKeyIndex()
+                + " aesPinBlock=" + config.isUseAesPinBlock()
+                + " customTags=" + (config.getTagList() != null ? config.getTagList().length : 0));
 
         HostBridge session = new HostBridge(new HostBridge.Callbacks() {
             @Override
@@ -129,7 +150,8 @@ public final class EmvTerminalClient implements EmvTerminalClientInterface {
 
             @Override
             public void onStartSuccess(@NonNull TransResponse response) {
-                deliverTxSuccess(callback, response);
+                cardHandedAt = System.currentTimeMillis();
+                deliverTxSuccess("5.2", callback, response);
             }
 
             @Override
@@ -152,13 +174,13 @@ public final class EmvTerminalClient implements EmvTerminalClientInterface {
         try {
             tx = terminal.startTransaction(config, session);
         } catch (TerminalBusyException busy) {
-            SdkLog.w("server.startTransaction(): terminal busy");
+            SdkLog.w("2.4", "startTransaction: terminal busy, refused");
             CardSearchActivity.close();
             deliverTxFailure(callback, ResultCode.TERMINAL_BUSY,
                     "Terminal is busy with another transaction");
             return;
         } catch (RuntimeException e) {
-            SdkLog.e("server.startTransaction(): failed to start", e);
+            SdkLog.e("2.4", "startTransaction: failed to start", e);
             CardSearchActivity.close();
             deliverTxFailure(callback, ResultCode.TRANSACTION_FAILED,
                     e.getMessage() != null ? e.getMessage() : "Failed to start transaction");
@@ -170,6 +192,7 @@ public final class EmvTerminalClient implements EmvTerminalClientInterface {
             activeSession = created;
         }
         transactions.onNext(tx);
+        SdkLog.i("2.4", "startTransaction: running as " + tx.tag());
 
         tx.steps().subscribe(
                 event -> {
@@ -180,7 +203,7 @@ public final class EmvTerminalClient implements EmvTerminalClientInterface {
                     }
                 },
                 error -> {
-                    SdkLog.e("server: transaction stream error", error);
+                    SdkLog.e("9.0", tx.tag() + " transaction stream error", error);
                     clearSession(created);
                     CardSearchActivity.close();
                     deliverTxFailure(callback, ResultCode.TRANSACTION_FAILED,
@@ -192,19 +215,29 @@ public final class EmvTerminalClient implements EmvTerminalClientInterface {
     public void completeTransaction(@NonNull CompleteTransRequest request,
             @NonNull TransactionCallback callback) {
         if (request == null) {
-            SdkLog.w("server.completeTransaction(): null request rejected");
+            SdkLog.w("7.1", "completeTransaction: null request rejected");
             deliverTxFailure(callback, ResultCode.INVALID_REQUEST,
                     "CompleteTransRequest is null");
             return;
         }
-        SdkLog.i("server.completeTransaction(): onlineAuthResult=" + request.getOnlineAuthResult()
-                + " responseCode=" + request.getResponseCode());
+        long handed = cardHandedAt;
+        SdkLog.i("7.1", "completeTransaction from " + SdkLog.caller()
+                + (handed > 0 ? " (" + (System.currentTimeMillis() - handed)
+                        + " ms after the card data was handed over: the host app's bank call)" : "")
+                + ": onlineAuthResult=" + request.getOnlineAuthResult()
+                + " (00=approved, 1=denied, 2=failed)"
+                + " responseCode=" + request.getResponseCode()
+                + " authCode=" + EasyLog.has(request.getAuthCode())
+                + " issuerAuthData(ARPC)=" + EasyLog.len(request.getIssuerAuthData())
+                + " script71=" + EasyLog.len(request.getIssuerScript71())
+                + " script72=" + EasyLog.len(request.getIssuerScript72())
+                + " field55=" + EasyLog.len(request.getField55()));
         ActiveSession current;
         synchronized (sessionLock) {
             current = activeSession;
         }
         if (current == null || !current.session.isWaitingForCompletion()) {
-            SdkLog.w("server.completeTransaction(): no pending chip transaction");
+            SdkLog.w("7.1", "completeTransaction: no chip transaction is waiting for it");
             deliverTxFailure(callback, ResultCode.NO_PENDING_TRANSACTION,
                     "No pending chip transaction waiting for completion");
             return;
@@ -214,7 +247,7 @@ public final class EmvTerminalClient implements EmvTerminalClientInterface {
                 new HostBridge.CompleteCallbacks() {
                     @Override
                     public void onCompleteSuccess(@NonNull TransResponse response) {
-                        deliverTxSuccess(callback, response);
+                        deliverTxSuccess("9.3", callback, response);
                     }
 
                     @Override
@@ -223,7 +256,7 @@ public final class EmvTerminalClient implements EmvTerminalClientInterface {
                     }
                 });
         if (!accepted) {
-            SdkLog.w("server.completeTransaction(): pending chip transaction already closed");
+            SdkLog.w("7.1", "completeTransaction: the chip transaction already completed or timed out");
             deliverTxFailure(callback, ResultCode.NO_PENDING_TRANSACTION,
                     "Pending chip transaction already completed or timed out");
         }
@@ -233,16 +266,18 @@ public final class EmvTerminalClient implements EmvTerminalClientInterface {
     public void updateParameterFiles(@NonNull UpdateParameterRequest request,
             @NonNull UpdateParameterCallback callback) {
         if (request == null) {
-            SdkLog.w("server.updateParameterFiles(): null request rejected");
+            SdkLog.w("P", "updateParameterFiles: null request rejected");
             deliverParamFailure(callback, ResultCode.INVALID_REQUEST,
                     "UpdateParameterRequest is null");
             return;
         }
-        SdkLog.i("server.updateParameterFiles(): folder=" + request.getParameterFolderPath()
+        SdkLog.i("P", "updateParameterFiles from " + SdkLog.caller()
+                + ": folder=" + request.getParameterFolderPath()
                 + " hasZipFd=" + (request.getZipFileDescriptor() != null));
+        long paramStart = System.currentTimeMillis();
         EmvParams params = terminal.emvParams();
         if (params == null) {
-            SdkLog.e("server.updateParameterFiles(): vendor has no EmvParams implementation");
+            SdkLog.e("P", "updateParameterFiles: this vendor has no EmvParams", null);
             deliverParamFailure(callback, ResultCode.PARAM_UPDATE_FAILED,
                     "This terminal vendor does not support EMV parameter updates");
             return;
@@ -256,7 +291,7 @@ public final class EmvTerminalClient implements EmvTerminalClientInterface {
         } else {
             String folderPath = request.getParameterFolderPath();
             if (folderPath == null || folderPath.trim().isEmpty()) {
-                SdkLog.w("server.updateParameterFiles(): missing folderPath and zipFd");
+                SdkLog.w("P", "updateParameterFiles: neither folderPath nor zipFd");
                 deliverParamFailure(callback, ResultCode.INVALID_REQUEST,
                         "Either parameterFolderPath or zipFileDescriptor must be provided");
                 return;
@@ -268,11 +303,13 @@ public final class EmvTerminalClient implements EmvTerminalClientInterface {
                 .subscribeOn(Schedulers.io())
                 .subscribe(
                         summary -> {
-                            SdkLog.i("server.updateParameterFiles(): succeeded — " + summary);
+                            SdkLog.i("P", "updateParameterFiles: done in "
+                                    + (System.currentTimeMillis() - paramStart) + " ms — " + summary);
                             deliverParamSuccess(callback, summary);
                         },
                         error -> {
-                            SdkLog.e("server.updateParameterFiles(): failed", error);
+                            SdkLog.e("P", "updateParameterFiles: failed after "
+                                    + (System.currentTimeMillis() - paramStart) + " ms", error);
                             deliverParamFailure(callback, ResultCode.PARAM_UPDATE_FAILED,
                                     error.getMessage() != null
                                             ? error.getMessage() : "Parameter update failed");
@@ -281,7 +318,8 @@ public final class EmvTerminalClient implements EmvTerminalClientInterface {
 
     @Override
     public void cancelTransaction() {
-        SdkLog.i("server.cancelTransaction(): requested by caller");
+        SdkLog.i("C", "cancelTransaction from " + SdkLog.caller()
+                + " (terminal busy=" + terminal.isBusy() + ")");
         cancelActiveSession("Cancelled by caller");
     }
 
@@ -327,10 +365,13 @@ public final class EmvTerminalClient implements EmvTerminalClientInterface {
         return String.format(Locale.US, "%.2f", amountMinor / 100.0);
     }
 
-    private static void deliverTxSuccess(TransactionCallback cb, TransResponse response) {
-        SdkLog.i("server: delivering onSuccess code=" + response.getResultCode()
+    private static void deliverTxSuccess(String step, TransactionCallback cb,
+            TransResponse response) {
+        SdkLog.i(step, "-> host app onSuccess: code=" + response.getResultCode()
+                + " msg=" + response.getResultMessage()
                 + " cardType=" + response.getCardType()
-                + " pinMode=" + response.getPinEnterMode());
+                + " cvm=" + response.getPinEnterMode()
+                + " emvResult=" + response.getEmvResult());
         cb.onSuccess(response);
     }
 
@@ -340,7 +381,7 @@ public final class EmvTerminalClient implements EmvTerminalClientInterface {
     }
 
     private static void deliverTxFailure(TransactionCallback cb, BaseResponse error) {
-        SdkLog.w("server: delivering onFailure code=" + error.getResultCode()
+        SdkLog.w("9.3", "-> host app onFailure: code=" + error.getResultCode()
                 + " msg=" + error.getResultMessage());
         cb.onFailure(error);
     }

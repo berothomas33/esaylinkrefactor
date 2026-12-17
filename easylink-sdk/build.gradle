@@ -22,6 +22,12 @@ android {
         minSdk rootProject.ext.minSdkVersion
         targetSdk rootProject.ext.targetSdkVersion
         consumerProguardFiles 'consumer-rules.pro'
+        // The AAR's version, in the log's first line (EmvTerminalClient.getInstance).
+        buildConfigField 'String', 'SDK_VERSION', "\"${rootProject.ext.sdkVersion}\""
+    }
+
+    buildFeatures {
+        buildConfig true
     }
 
     compileOptions {
