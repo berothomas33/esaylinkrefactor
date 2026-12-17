@@ -23,9 +23,11 @@ import com.emvenhance.sdk.internal.SdkMapper;
 import com.emvenhance.sdk.model.ResultCode;
 import com.emvenhance.vendor.TerminalFactory;
 import com.emvenhance.vendor.VendorApplication;
+import io.reactivex.rxjava3.core.Observable;
 import io.reactivex.rxjava3.core.Single;
 import io.reactivex.rxjava3.disposables.CompositeDisposable;
 import io.reactivex.rxjava3.schedulers.Schedulers;
+import io.reactivex.rxjava3.subjects.PublishSubject;
 import java.io.ByteArrayOutputStream;
 import java.io.FileInputStream;
 import java.io.IOException;
@@ -52,6 +54,8 @@ public final class EmvTerminalClient implements EmvTerminalClientInterface {
 
     private final Object sessionLock = new Object();
     private final CompositeDisposable paramDisposables = new CompositeDisposable();
+    /** Every transaction this client starts, for {@link EmvSdkHost#transactions(Context)}. */
+    private final PublishSubject<PosTerminal.Transaction> transactions = PublishSubject.create();
 
     @Nullable
     private ActiveSession activeSession;
@@ -78,6 +82,18 @@ public final class EmvTerminalClient implements EmvTerminalClientInterface {
             }
             return instance;
         }
+    }
+
+    /** The one terminal of this process. Not EasyLink API: see {@link EmvSdkHost}. */
+    @NonNull
+    PosTerminal terminal() {
+        return terminal;
+    }
+
+    /** The transactions this client starts from now on. See {@link EmvSdkHost}. */
+    @NonNull
+    Observable<PosTerminal.Transaction> transactions() {
+        return transactions.hide();
     }
 
     @Override
@@ -153,6 +169,7 @@ public final class EmvTerminalClient implements EmvTerminalClientInterface {
         synchronized (sessionLock) {
             activeSession = created;
         }
+        transactions.onNext(tx);
 
         tx.steps().subscribe(
                 event -> {

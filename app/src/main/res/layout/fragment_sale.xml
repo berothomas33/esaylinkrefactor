@@ -11,7 +11,9 @@
         android:layout_height="wrap_content"
         android:orientation="vertical">
 
-        <!-- Live EMV-step feed — updated from MainViewModel#getEmvStep as steps arrive. -->
+        <!-- Where the sale is: the card part runs on the SDK's own card search screen, on top of
+             this one; this banner follows the rest (the bank, the card's final answer, the
+             closing at the bank). From MainViewModel#getStatus. -->
         <TextView
             android:id="@+id/emvStepBanner"
             android:layout_width="match_parent"
@@ -20,7 +22,7 @@
             android:gravity="center"
             android:minHeight="56dp"
             android:padding="16dp"
-            android:text="@string/search_card_waiting"
+            android:text="@string/sale_waiting"
             android:textColor="@android:color/white"
             android:textSize="15sp"
             android:textStyle="bold" />
@@ -31,8 +33,8 @@
             android:orientation="vertical"
             android:padding="20dp">
 
-            <!-- Final outcome: shown when the transaction ends — APPROVED, or DECLINED for a
-                 host/card decline, a card-search timeout, a reader failure or any other error. -->
+            <!-- Final outcome: shown when the sale ends — APPROVED, DECLINED by the bank or by the
+                 card, or FAILED / CANCELLED. -->
             <LinearLayout
                 android:id="@+id/outcomeGroup"
                 android:layout_width="match_parent"
@@ -126,83 +128,9 @@
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
 
-            <!-- Entry-method choices — hidden once a card is actually detected (any mode), since
-                 offering "insert / swipe / tap / manual" after one is already chosen is misleading. -->
-            <LinearLayout
-                android:id="@+id/methodSelectionGroup"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="vertical">
-
-                <!-- Why the card has to be presented again (tap too short, see phone, chip not
-                     read...) — shown only on a retry, hidden on a first search. -->
-                <TextView
-                    android:id="@+id/retryPromptText"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="20dp"
-                    android:background="#FFF3E0"
-                    android:gravity="center"
-                    android:padding="14dp"
-                    android:textColor="#E65100"
-                    android:textSize="17sp"
-                    android:textStyle="bold"
-                    android:visibility="gone"
-                    tools:text="Card not read — tap again and hold the card still"
-                    tools:visibility="visible" />
-
-                <TextView
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="24dp"
-                    android:text="@string/search_card_subtitle"
-                    android:textSize="15sp"
-                    android:textStyle="bold" />
-
-                <include
-                    android:id="@+id/rowMagstripe"
-                    layout="@layout/item_entry_method" />
-
-                <include
-                    android:id="@+id/rowChip"
-                    layout="@layout/item_entry_method" />
-
-                <include
-                    android:id="@+id/rowContactless"
-                    layout="@layout/item_entry_method" />
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btnManualEntry"
-                    android:layout_width="match_parent"
-                    android:layout_height="56dp"
-                    android:layout_marginTop="20dp"
-                    android:background="@drawable/bg_button_manual_entry"
-                    android:insetTop="0dp"
-                    android:insetBottom="0dp"
-                    android:text="@string/action_manual_entry"
-                    android:textAllCaps="false"
-                    android:textColor="@android:color/white"
-                    android:textSize="16sp"
-                    android:textStyle="bold"
-                    app:backgroundTint="@null"
-                    app:icon="@drawable/ic_keyboard"
-                    app:iconGravity="textEnd"
-                    app:iconPadding="10dp"
-                    app:iconSize="22dp"
-                    app:iconTint="@android:color/white"
-                    app:rippleColor="#33FFFFFF" />
-            </LinearLayout>
-
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/btnCancelSearch"
-                style="@style/Widget.MaterialComponents.Button.TextButton"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:text="@string/action_cancel" />
-
-            <!-- Shown once the transaction is APPROVED or DECLINED — chip/contactless only,
-                 mag/manual have no ICC session to report on. -->
+            <!-- Shown once the sale has an outcome. PAN / TVR / TAC / IAC / ICC come from the SDK
+                 transaction's last APPROVED or DECLINED step (EmvSdkHost.transactions), the
+                 closing from the sale flow. -->
             <LinearLayout
                 android:id="@+id/resultGroup"
                 android:layout_width="match_parent"
@@ -251,6 +179,10 @@
 
                         <include
                             android:id="@+id/rowIccData"
+                            layout="@layout/item_kv_row" />
+
+                        <include
+                            android:id="@+id/rowClosing"
                             layout="@layout/item_kv_row" />
 
                         <com.google.android.material.button.MaterialButton

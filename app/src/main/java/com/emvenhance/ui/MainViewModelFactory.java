@@ -3,14 +3,14 @@ package com.emvenhance.ui;
 import androidx.annotation.NonNull;
 import androidx.lifecycle.ViewModel;
 import androidx.lifecycle.ViewModelProvider;
-import com.emvenhance.core.terminal.PosTerminal;
+import com.emvenhance.EmvEnhanceApp;
 
 public class MainViewModelFactory implements ViewModelProvider.Factory {
 
-    private final PosTerminal terminal;
+    private final EmvEnhanceApp app;
 
-    public MainViewModelFactory(PosTerminal terminal) {
-        this.terminal = terminal;
+    public MainViewModelFactory(EmvEnhanceApp app) {
+        this.app = app;
     }
 
     @NonNull
@@ -18,7 +18,7 @@ public class MainViewModelFactory implements ViewModelProvider.Factory {
     @SuppressWarnings("unchecked")
     public <T extends ViewModel> T create(@NonNull Class<T> modelClass) {
         if (modelClass.isAssignableFrom(MainViewModel.class)) {
-            return (T) new MainViewModel(terminal);
+            return (T) new MainViewModel(app);
         }
         throw new IllegalArgumentException("Unknown ViewModel: " + modelClass);
     }

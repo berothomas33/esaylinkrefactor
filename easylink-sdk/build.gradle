@@ -39,7 +39,8 @@ android {
 }
 
 dependencies {
-    implementation project(':core')
+    // api: EmvSdkHost hands out :core's PosTerminal.
+    api project(':core')
     // compileOnly: only TerminalFactory / VendorApplication are used, names every vendor has.
     // The vendor itself comes from whoever builds the app or the AAR.
     compileOnly project(':vendor-pax')

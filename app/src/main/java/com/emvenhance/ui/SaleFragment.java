@@ -8,7 +8,6 @@ import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.EditText;
-import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 import androidx.activity.OnBackPressedCallback;
@@ -20,19 +19,21 @@ import androidx.lifecycle.ViewModelProvider;
 import com.emvenhance.BuildConfig;
 import com.emvenhance.EmvEnhanceApp;
 import com.emvenhance.R;
-import com.emvenhance.core.transaction.TransactionType;
-import com.emvenhance.core.emv.EmvStepEvent;
-import com.emvenhance.core.transaction.TransactionStep;
 import com.emvenhance.core.transaction.TransactionStepEvent;
+import com.emvenhance.core.transaction.TransactionType;
+import com.emvenhance.sale.SaleResult;
 import com.google.android.material.checkbox.MaterialCheckBox;
-import io.reactivex.rxjava3.android.schedulers.AndroidSchedulers;
-import io.reactivex.rxjava3.disposables.Disposable;
 import java.text.NumberFormat;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
-public class SearchCardFragment extends Fragment {
+/**
+ * One sale. The card part is not here: the SDK shows its own card search screen on top of this
+ * one (with the PIN pad and the application list over it) and cancels from there. This screen
+ * follows the rest of the sale and shows how it ended.
+ */
+public class SaleFragment extends Fragment {
 
     private static final String ARG_TRANSACTION_TYPE = "transactionType";
     private static final String ARG_AMOUNT_MINOR = "amountMinor";
@@ -40,15 +41,13 @@ public class SearchCardFragment extends Fragment {
 
     private static final int PRINT_WIDTH = 32;
 
-    private Disposable steps = Disposable.disposed();
-
-    public static SearchCardFragment newInstance(TransactionType type, long amountMinor,
+    public static SaleFragment newInstance(TransactionType type, long amountMinor,
             @Nullable String referenceNumber) {
         Bundle args = new Bundle();
         args.putString(ARG_TRANSACTION_TYPE, type.name());
         args.putLong(ARG_AMOUNT_MINOR, amountMinor);
         args.putString(ARG_REFERENCE_NUMBER, referenceNumber);
-        SearchCardFragment fragment = new SearchCardFragment();
+        SaleFragment fragment = new SaleFragment();
         fragment.setArguments(args);
         return fragment;
     }
@@ -57,13 +56,7 @@ public class SearchCardFragment extends Fragment {
     @Override
     public View onCreateView(@NonNull LayoutInflater inflater, @Nullable ViewGroup container,
             @Nullable Bundle savedInstanceState) {
-        return inflater.inflate(R.layout.fragment_search_card, container, false);
-    }
-
-    @Override
-    public void onDestroyView() {
-        steps.dispose();
-        super.onDestroyView();
+        return inflater.inflate(R.layout.fragment_sale, container, false);
     }
 
     @Override
@@ -77,40 +70,30 @@ public class SearchCardFragment extends Fragment {
         String referenceNumber = args.getString(ARG_REFERENCE_NUMBER);
 
         MainViewModel viewModel = new ViewModelProvider(requireActivity(),
-                new MainViewModelFactory(((EmvEnhanceApp) requireActivity().getApplication()).getTerminal()))
+                new MainViewModelFactory((EmvEnhanceApp) requireActivity().getApplication()))
                 .get(MainViewModel.class);
 
         ((TextView) view.findViewById(R.id.amountText)).setText(formatAmount(amountMinor));
 
-        TextView emvStepBanner = view.findViewById(R.id.emvStepBanner);
-        viewModel.getEmvStep().observe(getViewLifecycleOwner(), event -> {
-            EmvStepEvent emvEvent = event.consume();
-            if (emvEvent != null) {
-                emvStepBanner.setText(emvEvent.toString());
+        TextView banner = view.findViewById(R.id.emvStepBanner);
+        viewModel.getStatus().observe(getViewLifecycleOwner(), message -> {
+            if (message != null && viewModel.getResult().getValue() == null) {
+                banner.setText(message);
             }
         });
 
-        bindMethodRow(view, R.id.rowMagstripe, "MAG",
-                getString(R.string.method_magstripe_title),
-                getString(R.string.method_magstripe_subtitle));
-        bindMethodRow(view, R.id.rowChip, "CHIP",
-                getString(R.string.method_chip_title),
-                getString(R.string.method_chip_subtitle));
-        bindMethodRow(view, R.id.rowContactless, "NFC",
-                getString(R.string.method_contactless_title),
-                getString(R.string.method_contactless_subtitle));
-
-        view.findViewById(R.id.btnManualEntry).setOnClickListener(v ->
-                Toast.makeText(requireContext(), R.string.manual_entry_not_implemented,
-                        Toast.LENGTH_SHORT).show());
-
-        View btnCancelSearch = view.findViewById(R.id.btnCancelSearch);
-        btnCancelSearch.setOnClickListener(v -> cancelAndClose(viewModel));
+        // A sale is not left half way: the card part cancels from the SDK's screen, and once the
+        // card is read the sale runs to its end (bank, card, acknowledgement or reversal).
         requireActivity().getOnBackPressedDispatcher().addCallback(getViewLifecycleOwner(),
                 new OnBackPressedCallback(true) {
                     @Override
                     public void handleOnBackPressed() {
-                        cancelAndClose(viewModel);
+                        if (viewModel.isRunning()) {
+                            Toast.makeText(requireContext(), R.string.sale_running,
+                                    Toast.LENGTH_SHORT).show();
+                        } else {
+                            requireActivity().finish();
+                        }
                     }
                 });
 
@@ -118,7 +101,7 @@ public class SearchCardFragment extends Fragment {
         view.findViewById(R.id.btnOutcomeDone).setOnClickListener(v -> requireActivity().finish());
         view.findViewById(R.id.btnOutcomeRetry).setOnClickListener(v -> {
             outcomeGroup.setVisibility(View.GONE);
-            viewModel.acceptCard(type, amountMinor, referenceNumber);
+            viewModel.sale(type, amountMinor, referenceNumber);
         });
 
         bindKvRow(view, R.id.rowPan, getString(R.string.label_pan_result));
@@ -126,6 +109,7 @@ public class SearchCardFragment extends Fragment {
         bindKvRow(view, R.id.rowTacDenial, getString(R.string.label_tac_denial));
         bindKvRow(view, R.id.rowIacDenial, getString(R.string.label_iac_denial));
         bindKvRow(view, R.id.rowIccData, getString(R.string.label_icc_data));
+        bindKvRow(view, R.id.rowClosing, getString(R.string.label_closing));
 
         bindApduTrace(view, viewModel);
 
@@ -141,84 +125,46 @@ public class SearchCardFragment extends Fragment {
             Toast.makeText(requireContext(), R.string.result_printed, Toast.LENGTH_SHORT).show();
         });
 
-        View methodSelectionGroup = view.findViewById(R.id.methodSelectionGroup);
-        TextView retryPromptText = view.findViewById(R.id.retryPromptText);
-        java.util.function.Consumer<TransactionStepEvent> render = event -> {
-            TransactionStep step = event.getStep();
-            boolean stillChoosing = step == TransactionStep.IDLE
-                    || step == TransactionStep.TRANSACTION_STARTED
-                    || step == TransactionStep.WAITING_FOR_CARD;
-            methodSelectionGroup.setVisibility(stillChoosing ? View.VISIBLE : View.GONE);
-
-            if (step == TransactionStep.WAITING_FOR_CARD) {
-                Object prompt = event.get(TransactionStepEvent.KEY_RETRY_PROMPT);
-                retryPromptText.setText(prompt != null ? prompt.toString() : "");
-                retryPromptText.setVisibility(prompt != null ? View.VISIBLE : View.GONE);
-                if (prompt != null && view instanceof ScrollView) {
-                    view.post(() -> ((ScrollView) view).smoothScrollTo(0, 0));
-                }
-            }
-
-            switch (step) {
-                case APPROVED:
-                    showOutcome(view, R.string.outcome_approved, true,
-                            event.get(TransactionStepEvent.KEY_RESULT));
-                    btnCancelSearch.setVisibility(View.GONE);
-                    break;
-                case DECLINED:
-                    showOutcome(view, R.string.outcome_declined, false,
-                            event.get(TransactionStepEvent.KEY_ERROR));
-                    btnCancelSearch.setVisibility(View.GONE);
-                    break;
-                case FAILED:
-                case ERROR:
-                    showOutcome(view, R.string.outcome_failed, false, event.getMessage() != null
-                            ? event.getMessage() : event.get(TransactionStepEvent.KEY_ERROR));
-                    btnCancelSearch.setVisibility(View.GONE);
-                    break;
-                case CANCELLED:
-                    showOutcome(view, R.string.outcome_cancelled, false, null);
-                    btnCancelSearch.setVisibility(View.GONE);
-                    break;
-                case TRANSACTION_STARTED:
-                    outcomeGroup.setVisibility(View.GONE);
-                    btnCancelSearch.setVisibility(View.VISIBLE);
-                    break;
-                default:
-                    break;
-            }
-
-            if (step == TransactionStep.APPROVED || step == TransactionStep.DECLINED) {
-                resultGroup.setVisibility(View.VISIBLE);
-                setKvValue(view, R.id.rowPan, event.getString(TransactionStepEvent.KEY_PAN));
-                setKvValue(view, R.id.rowTvr, event.getString(TransactionStepEvent.KEY_TVR));
-                setKvValue(view, R.id.rowTacDenial, event.getString(TransactionStepEvent.KEY_TAC_DENIAL));
-                setKvValue(view, R.id.rowIacDenial, event.getString(TransactionStepEvent.KEY_IAC_DENIAL));
-                setKvValue(view, R.id.rowIccData, event.getString(TransactionStepEvent.KEY_ICC_DATA));
-            } else if (stillChoosing) {
-                resultGroup.setVisibility(View.GONE);
-            }
-        };
-
-        viewModel.getTransaction().observe(getViewLifecycleOwner(), transaction -> {
-            steps.dispose();
-            if (transaction == null) {
-                render.accept(TransactionStepEvent.idle());
-                return;
-            }
-            steps = transaction.steps()
-                    .observeOn(AndroidSchedulers.mainThread())
-                    .subscribe(render::accept);
+        viewModel.getCardOutcome().observe(getViewLifecycleOwner(), event -> {
+            setKvValue(view, R.id.rowPan, value(event, TransactionStepEvent.KEY_PAN));
+            setKvValue(view, R.id.rowTvr, value(event, TransactionStepEvent.KEY_TVR));
+            setKvValue(view, R.id.rowTacDenial, value(event, TransactionStepEvent.KEY_TAC_DENIAL));
+            setKvValue(view, R.id.rowIacDenial, value(event, TransactionStepEvent.KEY_IAC_DENIAL));
+            setKvValue(view, R.id.rowIccData, value(event, TransactionStepEvent.KEY_ICC_DATA));
         });
 
-        viewModel.getTerminalBusy().observe(getViewLifecycleOwner(), event -> {
-            if (event.consume() != null) {
-                showBusy(view);
+        viewModel.getResult().observe(getViewLifecycleOwner(), result -> {
+            if (result == null) {
+                outcomeGroup.setVisibility(View.GONE);
+                resultGroup.setVisibility(View.GONE);
+                return;
             }
+            showOutcome(view, titleOf(result.outcome), result.isApproved(), result.reason);
+            setKvValue(view, R.id.rowClosing, result.closing);
+            resultGroup.setVisibility(View.VISIBLE);
         });
 
         if (savedInstanceState == null) {
-            viewModel.acceptCard(type, amountMinor, referenceNumber);
+            viewModel.sale(type, amountMinor, referenceNumber);
+        }
+    }
+
+    @StringRes
+    private static int titleOf(SaleResult.Outcome outcome) {
+        switch (outcome) {
+            case APPROVED:
+                return R.string.outcome_approved;
+            case BANK_DECLINED:
+                return R.string.outcome_bank_declined;
+            case CARD_DECLINED:
+                return R.string.outcome_card_declined;
+            case CANCELLED:
+                return R.string.outcome_cancelled;
+            case TERMINAL_BUSY:
+                return R.string.outcome_terminal_busy;
+            case FAILED:
+            default:
+                return R.string.outcome_failed;
         }
     }
 
@@ -261,18 +207,13 @@ public class SearchCardFragment extends Fragment {
         });
     }
 
-    private void cancelAndClose(MainViewModel viewModel) {
-        viewModel.cancel();
-        requireActivity().finish();
-    }
-
     private static void showOutcome(View view, @StringRes int title, boolean approved,
-            @Nullable Object reason) {
+            @Nullable String reason) {
         View group = view.findViewById(R.id.outcomeGroup);
         group.setBackgroundColor(approved ? 0xFF2E7D32 : 0xFFC62828);
         ((TextView) view.findViewById(R.id.outcomeTitle)).setText(title);
         TextView reasonText = view.findViewById(R.id.outcomeReason);
-        reasonText.setText(reason != null ? reason.toString() : "");
+        reasonText.setText(reason != null ? reason : "");
         reasonText.setVisibility(reason != null ? View.VISIBLE : View.GONE);
         view.findViewById(R.id.btnOutcomeRetry).setVisibility(approved ? View.GONE : View.VISIBLE);
         group.setVisibility(View.VISIBLE);
@@ -281,26 +222,16 @@ public class SearchCardFragment extends Fragment {
         banner.setText(title);
     }
 
-    private static void showBusy(View view) {
-        showOutcome(view, R.string.outcome_terminal_busy, false,
-                view.getContext().getString(R.string.terminal_busy_reason));
-        view.findViewById(R.id.methodSelectionGroup).setVisibility(View.GONE);
-        view.findViewById(R.id.btnCancelSearch).setVisibility(View.GONE);
-    }
-
-    private static void bindMethodRow(View parent, int rowId, String badge, String title,
-            String subtitle) {
-        View row = parent.findViewById(rowId);
-        ((TextView) row.findViewById(R.id.methodBadge)).setText(badge);
-        ((TextView) row.findViewById(R.id.methodTitle)).setText(title);
-        ((TextView) row.findViewById(R.id.methodSubtitle)).setText(subtitle);
+    @Nullable
+    private static String value(@Nullable TransactionStepEvent event, String key) {
+        return event != null ? event.getString(key) : null;
     }
 
     private static void bindKvRow(View parent, int rowId, String label) {
         ((TextView) parent.findViewById(rowId).findViewById(R.id.kvLabel)).setText(label);
     }
 
-    private static void setKvValue(View parent, int rowId, String value) {
+    private static void setKvValue(View parent, int rowId, @Nullable String value) {
         ((TextView) parent.findViewById(rowId).findViewById(R.id.kvValue)).setText(value);
     }
 
@@ -311,6 +242,7 @@ public class SearchCardFragment extends Fragment {
         lines.add(kvLine(view, R.id.rowTacDenial));
         lines.add(kvLine(view, R.id.rowIacDenial));
         lines.add(kvLine(view, R.id.rowIccData));
+        lines.add(kvLine(view, R.id.rowClosing));
         return lines;
     }
 

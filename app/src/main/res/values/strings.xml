@@ -3,7 +3,6 @@
     <string name="app_name">EMV Enhance Refactor</string>
     <string name="subtitle">PosTerminal accepts any card; vendor owns search + EMV</string>
     <string name="vendor_label">VENDOR = %1$s</string>
-    <string name="action_cancel">Cancel</string>
     <string name="action_insert_emv_param">Insert EMV param data</string>
     <string name="action_show_emv_param">EMV params</string>
     <string name="action_show_cached_emv_param">Cached EMV params</string>
@@ -20,17 +19,8 @@
     <string name="emv_param_cache_empty">The cache is empty — it loads at the first transaction</string>
     <string name="placeholder">—</string>
 
-    <string name="search_card_waiting">Waiting to start…</string>
-    <string name="search_card_subtitle">Accepted payment methods</string>
+    <string name="sale_waiting">Waiting to start…</string>
     <string name="label_amount_due">Amount due</string>
-    <string name="method_magstripe_title">Swipe magnetic card</string>
-    <string name="method_magstripe_subtitle">Swipe the card through the reader</string>
-    <string name="method_chip_title">Insert chip card</string>
-    <string name="method_chip_subtitle">Insert the card into the slot</string>
-    <string name="method_contactless_title">Tap wireless card</string>
-    <string name="method_contactless_subtitle">Hold the card near the reader</string>
-    <string name="action_manual_entry">Manual entry</string>
-    <string name="manual_entry_not_implemented">Manual entry isn\'t implemented yet</string>
 
     <string name="transaction_type_sale">Sale</string>
     <string name="transaction_type_cash_in">Cash In</string>
@@ -50,7 +40,10 @@
     <string name="outcome_failed">TRANSACTION FAILED</string>
     <string name="outcome_cancelled">TRANSACTION CANCELLED</string>
     <string name="outcome_terminal_busy">POS TERMINAL BUSY</string>
-    <string name="terminal_busy_reason">The previous transaction is still finishing — try again in a moment</string>
+    <string name="outcome_bank_declined">DECLINED BY THE BANK</string>
+    <string name="outcome_card_declined">DECLINED BY THE CARD</string>
+    <string name="label_closing">Closing at the bank</string>
+    <string name="sale_running">The sale is still running — wait for its result</string>
     <string name="action_try_again">Try again</string>
     <string name="action_done">Done</string>
     <string name="apdu_trace_title">APDU trace (every EMV level)</string>
