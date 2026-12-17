@@ -4,6 +4,7 @@ import android.content.Context;
 import android.content.SharedPreferences;
 import androidx.annotation.Nullable;
 import com.emvenhance.core.host.MasterKey;
+import com.emvenhance.core.util.EasyLog;
 import com.pax.bizlib.ped.PedHelper;
 import com.pax.commonlib.utils.ConvertUtils;
 import com.pax.commonlib.utils.LogUtils;
@@ -40,8 +41,11 @@ public final class PaxMasterKey implements MasterKey {
         SharedPreferences prefs = context.getApplicationContext()
                 .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
         if (prefs.getString(KEY_GENERATION_DATE, null) != null) {
+            EasyLog.d("SA", "PAX", "POS master key at 0x20 already generated on "
+                    + prefs.getString(KEY_GENERATION_DATE, null));
             return;
         }
+        EasyLog.i("SA", "PAX", "POS master key: generating a new AES-192 key at PED index 0x20");
         IPed ped = PedHelper.getPed();
         ped.eraseKey(EPedKeyType.TMK.getPedkeyType(), MASTER_KEY_INDEX);
         byte[] aesKey = new byte[MASTER_KEY_LENGTH_BYTES];
@@ -60,8 +64,11 @@ public final class PaxMasterKey implements MasterKey {
         try {
             byte[] enc = PedHelper.getPed().calcAes(MASTER_KEY_INDEX, IV, dataIn,
                     ECryptOperate.ENCRYPT, ECryptOpt.CBC);
+            EasyLog.i("SA", "PAX", "master key 0x20 encrypt: " + plainData.length() + " chars + "
+                    + addedPadding + " '@' -> " + enc.length * 2 + " hex chars (AES-CBC, fixed IV)");
             return new EncryptorMessage(ConvertUtils.bcd2Str(enc), addedPadding);
         } catch (PedDevException e) {
+            EasyLog.e("SA", "PAX", "master key 0x20 encrypt FAILED", e);
             throw new IllegalStateException("Encrypt by master key (0x20) failed", e);
         }
     }
@@ -73,9 +80,13 @@ public final class PaxMasterKey implements MasterKey {
             byte[] enc = ConvertUtils.strToBcdPaddingLeft(message.encrypted);
             byte[] dec = PedHelper.getPed().calcAes(MASTER_KEY_INDEX, IV, enc,
                     ECryptOperate.DECRYPT, ECryptOpt.CBC);
-            return unpadded(new String(dec, StandardCharsets.UTF_8), message.addedPadding);
+            String plain = unpadded(new String(dec, StandardCharsets.UTF_8), message.addedPadding);
+            EasyLog.i("SA", "PAX", "master key 0x20 decrypt: " + message.encrypted.length()
+                    + " hex chars, padding " + message.addedPadding + " -> " + plain.length() + " chars");
+            return plain;
         } catch (Exception e) {
             LogUtils.e(TAG, "Decrypt by master key (0x20) failed: " + e.getClass().getSimpleName());
+            EasyLog.e("SA", "PAX", "master key 0x20 decrypt FAILED", e);
             return null;
         }
     }

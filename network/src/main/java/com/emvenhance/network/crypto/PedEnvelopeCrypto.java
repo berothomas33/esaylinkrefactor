@@ -2,6 +2,7 @@ package com.emvenhance.network.crypto;
 
 import androidx.annotation.Nullable;
 import com.emvenhance.core.host.TerminalKeys;
+import com.emvenhance.core.util.EasyLog;
 import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
 import java.util.Arrays;
@@ -38,6 +39,8 @@ public final class PedEnvelopeCrypto {
         byte[] iv = new byte[BLOCK];
         new SecureRandom().nextBytes(iv);
         byte[] cipherText = keys().encrypt(key, iv, pad(plainText.getBytes(StandardCharsets.UTF_8)));
+        EasyLog.d("SA", "NET", "envelope encrypt with " + key + ": " + plainText.length()
+                + " chars -> " + (BLOCK + cipherText.length) * 2 + " hex chars (random IV + AES-CBC)");
         return Hex.encode(iv) + Hex.encode(cipherText);
     }
 
@@ -47,7 +50,10 @@ public final class PedEnvelopeCrypto {
         }
         byte[] iv = Hex.decode(hexEnvelope.substring(0, 2 * BLOCK));
         byte[] cipherText = Hex.decode(hexEnvelope.substring(2 * BLOCK));
-        return new String(unpad(keys().decrypt(key, iv, cipherText)), StandardCharsets.UTF_8);
+        String plain = new String(unpad(keys().decrypt(key, iv, cipherText)), StandardCharsets.UTF_8);
+        EasyLog.d("SA", "NET", "envelope decrypt with " + key + ": " + hexEnvelope.length()
+                + " hex chars -> " + plain.length() + " chars");
+        return plain;
     }
 
     static byte[] pad(byte[] data) {

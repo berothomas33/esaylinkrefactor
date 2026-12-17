@@ -83,6 +83,41 @@ public final class EasyLog {
         return hex == null || hex.isEmpty() ? "-" : (hex.length() / 2) + "B";
     }
 
+    /**
+     * A secret (service account, SACS, challenge, key) without its value: the first 3
+     * characters, '*' for the rest, the length and a short SHA-256 fingerprint, e.g.
+     * "mkn******** (11 chars, sha256:1a2b3c4d)". The fingerprint shows whether two steps hold
+     * the same value (saved / read / decrypted) without revealing any of it.
+     */
+    public static String secret(@Nullable String value) {
+        if (value == null) {
+            return "null";
+        }
+        if (value.isEmpty()) {
+            return "empty";
+        }
+        int shown = value.length() > 6 ? 3 : 0;
+        StringBuilder masked = new StringBuilder(value.substring(0, shown));
+        for (int i = shown; i < value.length(); i++) {
+            masked.append('*');
+        }
+        return masked + " (" + value.length() + " chars, sha256:" + fingerprint(value) + ")";
+    }
+
+    private static String fingerprint(String value) {
+        try {
+            byte[] hash = java.security.MessageDigest.getInstance("SHA-256")
+                    .digest(value.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            StringBuilder hex = new StringBuilder();
+            for (int i = 0; i < 4; i++) {
+                hex.append(String.format(java.util.Locale.US, "%02x", hash[i]));
+            }
+            return hex.toString();
+        } catch (java.security.NoSuchAlgorithmException e) {
+            return "?";
+        }
+    }
+
     /** Whether a value is there, without showing it. */
     public static String has(@Nullable String value) {
         return value == null || value.isEmpty() ? "no" : "yes";

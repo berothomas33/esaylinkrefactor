@@ -4,6 +4,7 @@ import android.util.Log;
 
 import com.emvenhance.core.host.TerminalKeys;
 import com.emvenhance.core.host.TerminalKeys.Key;
+import com.emvenhance.core.util.EasyLog;
 import com.emvenhance.network.HostApiClient;
 import com.emvenhance.network.HostAppKeys;
 import com.emvenhance.network.HostHeaders;
@@ -95,12 +96,18 @@ public final class OnboardingClient {
             OnboardingResponse onboarding = connection.onboarding(encryptedHeaders, identity).blockingGet();
             checked(onboarding.getStatusCode(), onboarding.getMessage());
             String serviceAccount = injectSessionKeys(onboarding, keys, sn);
+            EasyLog.i("SA", "NET", "service account [4 save] encrypting with the POS master key and storing");
             state.saveServiceAccount(serviceAccount);
+            EasyLog.i("SA", "NET", "service account [4 save] stored");
 
             checked(connection.onboardingConfirm(encryptedHeaders, identity).blockingGet());
             Log.i(TAG, "RKI onboarding confirmed — TDK and TPK in the PED");
 
+            EasyLog.i("SA", "NET", "service account [7 token] createToken with "
+                    + EasyLog.secret(serviceAccount));
             CreateTokenResponse tokenResponse = createToken(headers, serviceAccount).blockingGet();
+            EasyLog.i("SA", "NET", "service account [7 token] response status "
+                    + tokenResponse.getStatusCode() + " " + tokenResponse.getMessage());
             checked(tokenResponse.getStatusCode(), tokenResponse.getMessage());
             CreateTokenResult token = requireTokenData(tokenResponse).blockingGet();
             state.saveAccessToken(token.getAccessToken());
@@ -163,11 +170,18 @@ public final class OnboardingClient {
                 || data.getPinKey() == null) {
             throw new OnboardingException(onboarding.getStatusCode(), "Onboarding response missing keys");
         }
+        EasyLog.i("SA", "NET", "service account [1 receive] from onboarding, encrypted under APP_TDK: "
+                + data.getServiceAccount().length() + " hex chars");
         String serviceAccount = PedEnvelopeCrypto.decrypt(Key.APP_TDK, data.getServiceAccount());
+        EasyLog.i("SA", "NET", "service account [2 decrypt] with APP_TDK (AES-CBC in the PED, IV in"
+                + " front, PKCS#7): " + EasyLog.secret(serviceAccount));
         String signed = data.getTransactionKey() + data.getTransactionKeyKcv() + data.getPinKey()
                 + data.getPinKeyKcv() + serviceAccount;
         String hmacKey = sn + HostAppKeys.SYSTEM_APP_KEY + HostAppKeys.AGGREGATOR_APP_KEY;
-        if (!HmacSigner.verify(signed, hmacKey, data.getSignature())) {
+        boolean verified = HmacSigner.verify(signed, hmacKey, data.getSignature());
+        EasyLog.i("SA", "NET", "service account [3 verify] HMAC(TDK + kcv + TPK + kcv + serviceAccount)"
+                + " verified=" + verified);
+        if (!verified) {
             throw new OnboardingException(onboarding.getStatusCode(), "Onboarding signature verification failed");
         }
         keys.writeKeyBlock(Key.TDK, data.getTransactionKey());
@@ -217,7 +231,10 @@ public final class OnboardingClient {
         if (accessToken != null && state.isTokenValid()) {
             return Single.just(accessToken);
         }
+        EasyLog.i("SA", "NET", "access token " + (accessToken == null ? "missing" : "expired")
+                + ": reading the service account to request a new one");
         String serviceAccount = state.getServiceAccount();
+        EasyLog.i("SA", "NET", "service account [7 token] refresh with " + EasyLog.secret(serviceAccount));
         if (serviceAccount == null) {
             return Single.error(new OnboardingException(0,
                     "No service account on file — full onboarding must complete before a token can be refreshed"));

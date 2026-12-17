@@ -14,6 +14,7 @@ import androidx.annotation.Nullable;
 
 import com.emvenhance.core.host.MasterKey;
 import com.emvenhance.core.host.MasterKey.EncryptorMessage;
+import com.emvenhance.core.util.EasyLog;
 
 public final class OnboardingState {
 
@@ -110,8 +111,11 @@ public final class OnboardingState {
         return read(KEY_SERVICE_ACCOUNT);
     }
 
+    /** Stored under the POS master key; plain only when the vendor has none (logged). */
     private void save(String key, String plain) {
+        EasyLog.i("SA", "NET", "prefs save " + key + ": plain " + EasyLog.secret(plain));
         if (masterKey == null) {
+            EasyLog.w("SA", "NET", "prefs save " + key + ": no master key on this vendor, stored PLAIN");
             prefs.edit().putString(key, plain).apply();
             return;
         }
@@ -120,16 +124,26 @@ public final class OnboardingState {
                 .putString(key, message.encrypted)
                 .putInt(key + PADDING_SUFFIX, message.addedPadding)
                 .apply();
+        EasyLog.i("SA", "NET", "prefs save " + key + ": stored encrypted " + message.encrypted.length()
+                + " hex chars, " + key + PADDING_SUFFIX + "=" + message.addedPadding
+                + " (file " + PREFS_NAME + ")");
     }
 
     @Nullable
     private String read(String key) {
         String stored = prefs.getString(key, null);
         if (stored == null || masterKey == null) {
+            EasyLog.i("SA", "NET", "prefs read " + key + ": "
+                    + (stored == null ? "none stored" : "stored PLAIN (no master key) " + EasyLog.secret(stored)));
             return stored;
         }
-        return masterKey.decryptDataByMasterKey(
-                new EncryptorMessage(stored, prefs.getInt(key + PADDING_SUFFIX, 0)));
+        int padding = prefs.getInt(key + PADDING_SUFFIX, 0);
+        EasyLog.i("SA", "NET", "prefs read " + key + ": encrypted " + stored.length()
+                + " hex chars, padding=" + padding);
+        String plain = masterKey.decryptDataByMasterKey(new EncryptorMessage(stored, padding));
+        EasyLog.i("SA", "NET", "prefs read " + key + ": decrypted "
+                + (plain == null ? "FAILED (null)" : EasyLog.secret(plain)));
+        return plain;
     }
 
     public void saveAccessToken(String accessToken) {
