@@ -44,4 +44,6 @@ dependencies {
     api project(':vendor-pax:libs:sdk:poslib')
     api project(':vendor-pax:libs:sdk:commonutils')
     api project(':vendor-pax:libs:sdk:emvbase')
+    compileOnly files(rootProject.file("vendor-pax/libs/sdk/poslib/libs/neptuneLiteApi_V4_27_00_20260519.jar"))
+
 }

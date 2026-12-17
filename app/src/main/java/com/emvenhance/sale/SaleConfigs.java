@@ -3,6 +3,7 @@ package com.emvenhance.sale;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import com.emvenhance.core.card.EntryMethod;
+import com.emvenhance.core.card.EntryMode;
 import com.emvenhance.core.emv.EmvTransactionResult;
 import com.emvenhance.core.transaction.TransactionConfig;
 import com.emvenhance.core.transaction.TransactionType;
@@ -10,7 +11,6 @@ import com.emvenhance.sdk.EmvSdkConstants;
 import com.emvenhance.sdk.dto.TransRequest;
 import com.emvenhance.sdk.dto.TransResponse;
 import com.emvenhance.sdk.model.CardType;
-import com.emvenhance.sdk.model.EntryMode;
 import com.emvenhance.sdk.model.PinBlockEncryptType;
 import java.util.Locale;
 
@@ -96,8 +96,7 @@ final class SaleConfigs {
                 .tc(card.getTc())
                 .issuerName(card.getIssuerName())
                 .hasPin(card.isHasPin())
-                .pinEnterMode(card.getPinEnterMode() != null
-                        ? card.getPinEnterMode().getIndex() : EmvTransactionResult.CVM_NO_CVM)
+                .pinEnterMode(card.getPinEnterMode())
                 .fallback(card.getCardType() == CardType.FALLBACK)
                 .entryMethod(entryMethod)
                 .tagValues(card.getValuesOfTagList())

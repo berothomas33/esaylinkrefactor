@@ -46,4 +46,6 @@ dependencies {
     implementation 'androidx.cardview:cardview:1.0.0'
 
     testImplementation "junit:junit:$rootProject.junit"
+    // NeptuneLite: compiled against, not packaged; the host app ships it (acceptance: app/libs).
+    compileOnly files(rootProject.file("vendor-pax/libs/sdk/poslib/libs/neptuneLiteApi_V4_27_00_20260519.jar"))
 }

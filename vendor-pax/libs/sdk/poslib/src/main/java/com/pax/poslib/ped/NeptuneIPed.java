@@ -20,7 +20,6 @@ import com.pax.commonlib.application.BaseApplication;
 import com.pax.dal.IDAL;
 import com.pax.dal.IPed;
 import com.pax.dal.entity.EPedType;
-import com.pax.dal.pedkeyisolation.IPedKeyIsolation;
 import com.pax.poslib.neptune.Sdk;
 
 /**
@@ -44,7 +43,9 @@ class NeptuneIPed {
         return dal.getPed(type);
     }
 
-    public IPedKeyIsolation getPedKeyIsolation(EPedType type) {
-        return dal.getPedKeyIsolation(type);
+    public IPed getPedKeyIsolation(EPedType type) {
+        // V4.27 deprecated the old getPedKeyIsolation(EPedType, byte[]) overload in favour of
+        // this manager, which still implements IPed.
+        return dal.getPedKeyIsolationManager(type);
     }
 }

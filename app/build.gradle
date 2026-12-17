@@ -144,6 +144,8 @@ dependencies {
     // through the SDK and PosTerminal. Every screen is in src/main; the vendor flavors only pick
     // the module.
     paxImplementation project(':vendor-pax')
+    // NeptuneLite is compileOnly in the PAX modules; the host app ships it, as acceptance does.
+    paxImplementation files(rootProject.file('vendor-pax/libs/sdk/poslib/libs/neptuneLiteApi_V4_27_00_20260519.jar'))
     ingenicoImplementation project(':vendor-ingenico')
     fakeImplementation project(':vendor-fake')
 
