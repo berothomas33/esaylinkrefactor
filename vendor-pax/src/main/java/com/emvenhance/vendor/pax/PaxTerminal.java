@@ -6,7 +6,6 @@ import com.emvenhance.core.host.PrinterBehavior;
 import com.emvenhance.core.param.EmvParams;
 import com.emvenhance.core.terminal.PosTerminal;
 import com.emvenhance.core.util.EasyLog;
-import com.emvenhance.network.SaleCommunicationBehavior;
 import com.emvenhance.settings.PinBypassSettings;
 import com.pax.commonlib.application.BaseApplication;
 import com.pax.commonlib.utils.LogUtils;
@@ -20,9 +19,9 @@ public class PaxTerminal extends PosTerminal {
     private static final String TAG = "PaxTerminal";
 
     public PaxTerminal() {
-        this(new PaxKernel(),
-                new SaleCommunicationBehavior(BaseApplication.getAppContext(), ModelInfo.getInstance().getSN()),
-                new PaxPrinter());
+        // No bank connection of its own: each SDK transaction brings one (see
+        // UnsupportedHostCommunication for why this must not build a :network client).
+        this(new PaxKernel(), new UnsupportedHostCommunication(), new PaxPrinter());
     }
 
     private PaxTerminal(PaxKernel kernel,

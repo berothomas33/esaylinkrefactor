@@ -82,9 +82,17 @@ public final class EmvTerminalClient implements EmvTerminalClientInterface {
                 SdkLog.i("0.2", "EasyLink SDK " + BuildConfig.SDK_VERSION + ": first getInstance() from "
                         + SdkLog.caller() + ", setting up the terminal");
                 Application app = (Application) context.getApplicationContext();
-                VendorApplication.attach(app);
-                SdkLog.i("0.3", "vendor attached to " + app.getClass().getName());
-                instance = new EmvTerminalClient(app, TerminalFactory.create(app));
+                PosTerminal created;
+                try {
+                    VendorApplication.attach(app);
+                    SdkLog.i("0.3", "vendor attached to " + app.getClass().getName());
+                    created = TerminalFactory.create(app);
+                } catch (RuntimeException | Error e) {
+                    SdkLog.e("0.3", "terminal set-up FAILED after "
+                            + (System.currentTimeMillis() - start) + " ms: " + e, e);
+                    throw e;
+                }
+                instance = new EmvTerminalClient(app, created);
                 SdkLog.i("0.3", "terminal ready in " + (System.currentTimeMillis() - start)
                         + " ms (in-process, " + instance.terminal.getClass().getSimpleName() + ")");
             }

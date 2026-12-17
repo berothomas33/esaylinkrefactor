@@ -50,7 +50,7 @@ ext {
     // --- The SDK AAR for momkn_card_acceptance (gradle/publish-libraries.gradle,
     // gradle/bundle-sdk-aar.gradle, ./build-emv-aar.sh) ---------------------------------------
     sdkGroup = 'com.emvenhance'
-    sdkVersion = project.findProperty('sdkVersion') ?: '1.0.2'
+    sdkVersion = project.findProperty('sdkVersion') ?: '1.0.3'
     sdkRepoDir = project.findProperty('sdkRepoDir')
             ?: new File("${rootDir}/../maven-repo").absolutePath
 
