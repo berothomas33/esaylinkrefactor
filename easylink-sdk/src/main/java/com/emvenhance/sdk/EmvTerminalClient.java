@@ -173,32 +173,38 @@ public final class EmvTerminalClient implements EmvTerminalClientInterface {
             }
         });
 
-        // Single Tap's second tap only collects the PIN: the amount was shown on the first tap.
-        String amountDisplay = config.isPinOnly() ? null : formatAmount(config.getAmountMinor());
-        CardSearchActivity.begin(appContext, amountDisplay, config.getType().getLabel(),
-                () -> cancelActiveSession("Cancelled by user"));
-
+        // The terminal is claimed first (core's busy check is atomic), and the card search screen
+        // opens only for a transaction that started. Opening it before would reset the screen of
+        // the transaction already running, and the busy refusal would then close that screen and
+        // drop its Cancel: a second tap on "pay" left the running sale without a screen.
         PosTerminal.Transaction tx;
         try {
             tx = terminal.startTransaction(config, session);
         } catch (TerminalBusyException busy) {
-            SdkLog.w("2.4", "startTransaction: terminal busy, refused");
-            CardSearchActivity.close();
+            SdkLog.w("2.4", "startTransaction: terminal busy, refused (the running transaction"
+                    + " and its screen are left as they are)");
             deliverTxFailure(callback, ResultCode.TERMINAL_BUSY,
                     "Terminal is busy with another transaction");
             return;
         } catch (RuntimeException e) {
             SdkLog.e("2.4", "startTransaction: failed to start", e);
-            CardSearchActivity.close();
             deliverTxFailure(callback, ResultCode.TRANSACTION_FAILED,
                     e.getMessage() != null ? e.getMessage() : "Failed to start transaction");
             return;
         }
 
+        // Registered before the screen opens, so its Cancel always finds this transaction.
         ActiveSession created = new ActiveSession(tx, session);
         synchronized (sessionLock) {
             activeSession = created;
         }
+
+        // Single Tap's second tap only collects the PIN: the amount was shown on the first tap.
+        // Steps the transaction published before this reach the screen through the replay below.
+        String amountDisplay = config.isPinOnly() ? null : formatAmount(config.getAmountMinor());
+        CardSearchActivity.begin(appContext, amountDisplay, config.getType().getLabel(),
+                () -> cancelActiveSession("Cancelled by user"));
+
         transactions.onNext(tx);
         SdkLog.i("2.4", "startTransaction: running as " + tx.tag());
 

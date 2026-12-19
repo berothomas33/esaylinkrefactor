@@ -104,7 +104,8 @@ public abstract class PosTerminal {
     }
 
     private static String describe(AuthResult answer) {
-        String state = answer.isApproved() ? "APPROVED" : answer.isNotSent() ? "NOT_SENT"
+        String state = answer.isHandedToHost() ? "HANDED_TO_HOST (not the bank's answer)"
+                : answer.isApproved() ? "APPROVED" : answer.isNotSent() ? "NOT_SENT"
                 : answer.isFailed() ? "FAILED" : answer.isPinRequired() ? "PIN_REQUIRED"
                 : "DECLINED";
         return state + " rc=" + answer.getResponseCode()

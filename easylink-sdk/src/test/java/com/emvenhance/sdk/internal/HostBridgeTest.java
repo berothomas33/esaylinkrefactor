@@ -52,7 +52,12 @@ public class HostBridgeTest {
         TransactionConfig clssConfig = configWithEntry(EntryMethod.CONTACTLESS);
         AuthResult auth = session.connectToHost(clssConfig).blockingGet();
 
+        // "00" for the kernel only: the bank's answer is the acceptance app's.
         assertTrue(auth.isApproved());
+        assertTrue(auth.isHandedToHost());
+        assertEquals("00", auth.getResponseCode());
+        assertEquals(null, auth.getArpc());
+        assertEquals(null, auth.getIssuerScript());
         assertFalse(session.isWaitingForCompletion());
         assertNotNull(callbacks.startSuccess.get());
         assertEquals(CardType.CLSS, callbacks.startSuccess.get().getCardType());
@@ -97,6 +102,7 @@ public class HostBridgeTest {
 
             AuthResult answer = onlineFuture.get(2, TimeUnit.SECONDS);
             assertTrue(answer.isApproved());
+            assertFalse("a chip answer is the bank's", answer.isHandedToHost());
             assertEquals("AUTH01", answer.getAuthCode());
 
             session.onTransactionStep(TransactionStepEvent.of(TransactionStep.APPROVED));
