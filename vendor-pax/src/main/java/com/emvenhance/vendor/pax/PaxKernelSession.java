@@ -50,6 +50,20 @@ final class PaxKernelSession {
     @Nullable
     String lastIccData;
 
+    @Nullable
+    String lastTsi;
+
+    @Nullable
+    String lastAtc;
+
+    /** 9F26 as the kernel holds it now: the 2nd GENERATE AC's cryptogram once it ran. */
+    @Nullable
+    String lastCryptogram;
+
+    /** 9F27: what {@link #lastCryptogram} is (TC 0x40, AAC 0x00, ARQC 0x80). */
+    @Nullable
+    String lastCid;
+
     /** Mastercard Single Tap: the PIN was asked for once in this attempt — never a second time. */
     boolean singleTapPinEntered;
 

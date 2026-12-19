@@ -180,6 +180,97 @@ public class HostBridgeTest {
         assertTrue(callbacks.uiDismissCount.get() >= 1);
     }
 
+    @Test
+    public void completionCarriesTheSecondGenerateAcDataFromTheOutcomeStep() throws Exception {
+        TransactionConfig chip = configWithEntry(EntryMethod.CHIP);
+        chip = chip.withEmvResult(new EmvTransactionResult.Builder()
+                .pan("4111111111111111")
+                .entryMethod(EntryMethod.CHIP)
+                .tvr("0000008000").tsi("6800").atc("0011").arqc("AA11BB22CC33DD44")
+                .build());
+        TransResponse done = completeChip(chip, TransactionStepEvent.builder(TransactionStep.APPROVED)
+                .put(TransactionStepEvent.KEY_ICC_DATA, "9F2608112233445566778899F2701409F36020012")
+                .put(TransactionStepEvent.KEY_TVR, "0000000000")
+                .put(TransactionStepEvent.KEY_TSI, "E800")
+                .put(TransactionStepEvent.KEY_ATC, "0012")
+                .put(TransactionStepEvent.KEY_CRYPTOGRAM, "1122334455667788")
+                .put(TransactionStepEvent.KEY_CID, "40")
+                .build());
+
+        assertEquals(ResultCode.SUCCESS, done.getResultCode());
+        assertEquals("9F2608112233445566778899F2701409F36020012", done.getCardData());
+        assertEquals("0000000000", done.getTvr());
+        assertEquals("E800", done.getTsi());
+        assertEquals("0012", done.getAtc());
+        assertEquals("1122334455667788", done.getTc());
+        assertEquals("the ARQC stays the one the bank saw", "AA11BB22CC33DD44", done.getArqc());
+    }
+
+    @Test
+    public void completionKeepsTheStartValuesTheOutcomeStepDoesNotCarry() throws Exception {
+        TransactionConfig chip = configWithEntry(EntryMethod.CHIP);
+        chip = chip.withEmvResult(new EmvTransactionResult.Builder()
+                .pan("4111111111111111")
+                .entryMethod(EntryMethod.CHIP)
+                .tvr("0000008000").tsi("6800").atc("0011")
+                .build());
+        TransResponse done = completeChip(chip, TransactionStepEvent.builder(TransactionStep.APPROVED)
+                .put(TransactionStepEvent.KEY_TVR, "")
+                .put(TransactionStepEvent.KEY_CID, "00")
+                .put(TransactionStepEvent.KEY_CRYPTOGRAM, "1122334455667788")
+                .build());
+
+        assertEquals("9F26020102", done.getCardData());
+        assertEquals("0000008000", done.getTvr());
+        assertEquals("6800", done.getTsi());
+        assertEquals("0011", done.getAtc());
+        assertEquals("an AAC is not a TC", null, done.getTc());
+    }
+
+    @Test
+    public void cidTcIsBits87Equal01() {
+        assertTrue(HostBridge.isTc("40"));
+        assertTrue(HostBridge.isTc("41"));
+        assertFalse(HostBridge.isTc("00"));
+        assertFalse(HostBridge.isTc("80"));
+        assertFalse(HostBridge.isTc(null));
+        assertFalse(HostBridge.isTc("zz"));
+    }
+
+    /** Runs a chip transaction to its end with {@code outcome} as the card's decision step. */
+    private static TransResponse completeChip(TransactionConfig chip, TransactionStepEvent outcome)
+            throws Exception {
+        RecordingCallbacks callbacks = new RecordingCallbacks();
+        HostBridge session = new HostBridge(callbacks, 5_000L);
+        ExecutorService bg = Executors.newSingleThreadExecutor();
+        try {
+            Future<AuthResult> online = bg.submit(() -> session.connectToHost(chip).blockingGet());
+            assertTrue(callbacks.startLatch.await(2, TimeUnit.SECONDS));
+            CompleteTransRequest req = new CompleteTransRequest();
+            req.setOnlineAuthResult(CompleteTransRequest.ONLINE_AUTH_APPROVED);
+            req.setResponseCode("00");
+            AtomicReference<TransResponse> done = new AtomicReference<>();
+            assertTrue(session.complete(req, new HostBridge.CompleteCallbacks() {
+                @Override
+                public void onCompleteSuccess(@NonNull TransResponse response) {
+                    done.set(response);
+                }
+
+                @Override
+                public void onCompleteFailure(@NonNull BaseResponse error) {
+                    throw new AssertionError(error.getResultMessage());
+                }
+            }));
+            online.get(2, TimeUnit.SECONDS);
+            session.onTransactionStep(outcome);
+            session.onTransactionStep(TransactionStepEvent.of(TransactionStep.COMPLETED));
+            assertNotNull(done.get());
+            return done.get();
+        } finally {
+            bg.shutdownNow();
+        }
+    }
+
     private static TransactionConfig configWithEntry(EntryMethod method) {
         EmvTransactionResult emv = new EmvTransactionResult.Builder()
                 .pan("4111111111111111")

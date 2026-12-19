@@ -66,6 +66,8 @@ public final class HostBridge implements CommunicationBehavior {
     private final AtomicReference<AuthResult> completionAnswer = new AtomicReference<>();
     private final AtomicReference<CompleteCallbacks> completeCallbacks = new AtomicReference<>();
     private final AtomicReference<TransResponse> lastStartResponse = new AtomicReference<>();
+    /** The card's APPROVED / DECLINED step: what the kernel holds after the 2nd GENERATE AC. */
+    private final AtomicReference<TransactionStepEvent> outcomeEvent = new AtomicReference<>();
 
     private volatile boolean approvedByTerminal;
     @Nullable
@@ -190,8 +192,10 @@ public final class HostBridge implements CommunicationBehavior {
         }
         if (step == TransactionStep.APPROVED) {
             approvedByTerminal = true;
+            outcomeEvent.compareAndSet(null, event);
         } else if (step == TransactionStep.DECLINED) {
             approvedByTerminal = false;
+            outcomeEvent.compareAndSet(null, event);
             declineReason = extractError(event, "Declined");
         } else if (step == TransactionStep.FAILED) {
             declineReason = extractError(event, "Transaction failed");
@@ -239,7 +243,68 @@ public final class HostBridge implements CommunicationBehavior {
         }
     }
 
+    /**
+     * completeTransaction's answer: the card data handed over at the start, with what changed at
+     * the 2nd GENERATE AC taken from the card's APPROVED / DECLINED step (field 55, TVR, TSI, ATC
+     * and the TC). A value that step does not carry keeps the start's value; the ARQC stays the
+     * start's, it is what the bank saw.
+     */
     private TransResponse copyForCompletion(String code, String message, EmvTransResult outcome) {
+        TransResponse out = copyStart(code, message, outcome);
+        TransactionStepEvent after = outcomeEvent.get();
+        if (after == null) {
+            SdkLog.w("9.3", "completion: no APPROVED / DECLINED step, card data from the start");
+            return out;
+        }
+        String iccData = valueOf(after, TransactionStepEvent.KEY_ICC_DATA);
+        String tvr = valueOf(after, TransactionStepEvent.KEY_TVR);
+        String tsi = valueOf(after, TransactionStepEvent.KEY_TSI);
+        String atc = valueOf(after, TransactionStepEvent.KEY_ATC);
+        String cryptogram = valueOf(after, TransactionStepEvent.KEY_CRYPTOGRAM);
+        String cid = valueOf(after, TransactionStepEvent.KEY_CID);
+        if (iccData != null) {
+            out.setCardData(iccData);
+        }
+        if (tvr != null) {
+            out.setTvr(tvr);
+        }
+        if (tsi != null) {
+            out.setTsi(tsi);
+        }
+        if (atc != null) {
+            out.setAtc(atc);
+        }
+        boolean tc = isTc(cid);
+        if (tc && cryptogram != null) {
+            out.setTc(cryptogram);
+        }
+        SdkLog.i("9.3", "completion card data from the 2nd GENERATE AC: cid=" + cid
+                + (tc ? " (TC)" : "") + " tvr=" + out.getTvr() + " tsi=" + out.getTsi()
+                + " atc=" + out.getAtc() + " field55=" + EasyLog.len(out.getCardData()));
+        return out;
+    }
+
+    /** 9F27 bits 8-7: 01 = TC. */
+    static boolean isTc(@Nullable String cidHex) {
+        if (cidHex == null || cidHex.length() < 2) {
+            return false;
+        }
+        try {
+            return (Integer.parseInt(cidHex.substring(0, 2), 16) & 0xC0) == 0x40;
+        } catch (NumberFormatException e) {
+            return false;
+        }
+    }
+
+    /** The step's value, or null when it has none (getString would give "—"). */
+    @Nullable
+    private static String valueOf(TransactionStepEvent event, String key) {
+        Object v = event.get(key);
+        String s = v != null ? v.toString() : null;
+        return s == null || s.isEmpty() ? null : s;
+    }
+
+    private TransResponse copyStart(String code, String message, EmvTransResult outcome) {
         TransResponse base = lastStartResponse.get();
         TransResponse out = new TransResponse();
         if (base != null) {

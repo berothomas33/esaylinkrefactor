@@ -21,6 +21,11 @@ public final class TransactionStepEvent {
     public static final String KEY_TAC_DENIAL       = "tacDenial";
     public static final String KEY_IAC_DENIAL       = "iacDenial";
     public static final String KEY_ICC_DATA         = "iccData";
+    /** Outcome steps: TSI (9B), ATC (9F36), the card's last cryptogram (9F26) and its CID (9F27). */
+    public static final String KEY_TSI              = "tsi";
+    public static final String KEY_ATC              = "atc";
+    public static final String KEY_CRYPTOGRAM       = "cryptogram";
+    public static final String KEY_CID              = "cid";
     public static final String KEY_RETRY_PROMPT     = "retryPrompt";
     public static final String KEY_REQUEST_ID       = "asyncRequestId";
     public static final String KEY_CLOSED_OK        = "closedOk";

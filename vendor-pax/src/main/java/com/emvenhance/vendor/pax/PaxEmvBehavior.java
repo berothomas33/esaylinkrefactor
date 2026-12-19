@@ -700,7 +700,7 @@ public class PaxEmvBehavior extends AbstractEmvBehavior
             if (cvmResult == CvmResultEnum.CVM_SIG || cvmResult == CvmResultEnum.CVM_ONLINE_PIN_SIG) {
                 tx.clsTransResult.setCvmResult(CvmResultEnum.CVM_SIG);
             }
-            captureTransactionSummary();
+            captureTransactionSummary(true);
         } catch (Exception e) {
             LogUtils.e(TAG, "contactless issuer authentication failed", e);
             finishError(errorText(e, "Contactless issuer authentication failed"));
@@ -1074,7 +1074,7 @@ public class PaxEmvBehavior extends AbstractEmvBehavior
     private void runContactIssuerAuthentication() {
         try {
             completeContactIssuerAuthentication(PaxHostAnswer.toOnlineResult(bankAnswer()));
-            captureTransactionSummary();
+            captureTransactionSummary(true);
         } catch (Exception e) {
             LogUtils.e(TAG, "contact issuer authentication failed", e);
             finishError(errorText(e, "Contact issuer authentication failed"));
@@ -1771,6 +1771,10 @@ public class PaxEmvBehavior extends AbstractEmvBehavior
                 .put(TransactionStepEvent.KEY_TAC_DENIAL, safe(tx.lastTacDenial))
                 .put(TransactionStepEvent.KEY_IAC_DENIAL, safe(tx.lastIacDenial))
                 .put(TransactionStepEvent.KEY_ICC_DATA, safe(tx.lastIccData))
+                .put(TransactionStepEvent.KEY_TSI, safe(tx.lastTsi))
+                .put(TransactionStepEvent.KEY_ATC, safe(tx.lastAtc))
+                .put(TransactionStepEvent.KEY_CRYPTOGRAM, safe(tx.lastCryptogram))
+                .put(TransactionStepEvent.KEY_CID, safe(tx.lastCid))
                 .build();
     }
 
@@ -1780,16 +1784,44 @@ public class PaxEmvBehavior extends AbstractEmvBehavior
         tx.lastTacDenial = null;
         tx.lastIacDenial = null;
         tx.lastIccData = null;
+        tx.lastTsi = null;
+        tx.lastAtc = null;
+        tx.lastCryptogram = null;
+        tx.lastCid = null;
     }
 
     private void captureTransactionSummary() {
+        captureTransactionSummary(false);
+    }
+
+    /**
+     * Reads the outcome summary from the kernel. {@code afterIssuerAuthentication}: the second
+     * GENERATE AC (or the contactless issuer step) ran, so field 55 is read again from the kernel:
+     * the request's field 55 (activeConfig) holds the first GENERATE AC's ARQC, TVR and ATC.
+     * Before that, the request's field 55 is kept, as it was sent to the bank.
+     */
+    private void captureTransactionSummary(boolean afterIssuerAuthentication) {
         boolean contactless = activeCard != null && activeCard.isContactless();
         tx.lastPan = safe(contactless ? getContactlessPan() : getContactPan());
         tx.lastTvr = readKernelTlvHex(TagsTable.TVR);
         tx.lastTacDenial = readKernelTlvHex(TagsTable.TAC_DENIAL);
         tx.lastIacDenial = readKernelTlvHex(TagsTable.IAC_DENIAL);
-        tx.lastIccData = activeConfig != null && activeConfig.getIccData() != null
-                ? activeConfig.getIccData() : field55().hex();
+        tx.lastTsi = readKernelTlvHex(TagsTable.TSI);
+        tx.lastAtc = readKernelTlvHex(TagsTable.ATC);
+        tx.lastCryptogram = readKernelTlvHex(TagsTable.APP_CRYPTO);
+        tx.lastCid = readKernelTlvHex(TagsTable.CRYPTO);
+        String sent = activeConfig != null ? activeConfig.getIccData() : null;
+        if (afterIssuerAuthentication || sent == null) {
+            String now = field55().hex();
+            tx.lastIccData = now != null && !now.isEmpty() ? now : sent;
+        } else {
+            tx.lastIccData = sent;
+        }
+        EasyLog.i("8.1", "PAX", "outcome summary" + (afterIssuerAuthentication
+                ? " after the 2nd GENERATE AC" : "") + ": cid=" + tx.lastCid
+                + " cryptogram=" + EasyLog.len(tx.lastCryptogram) + " tvr=" + tx.lastTvr
+                + " tsi=" + tx.lastTsi + " atc=" + tx.lastAtc
+                + " iccData=" + EasyLog.len(tx.lastIccData));
     }
 
     @Nullable
