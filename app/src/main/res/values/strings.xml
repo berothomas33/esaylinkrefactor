@@ -7,51 +7,10 @@
     <string name="action_show_emv_param">EMV params</string>
     <string name="action_show_cached_emv_param">Cached EMV params</string>
     <string name="action_show_db_emv_param">DB EMV params</string>
-    <string name="action_start_transaction">Start transaction</string>
-    <string name="label_amount">Amount</string>
-    <string name="hint_amount">0.00</string>
-    <string name="amount_invalid">Enter a valid amount</string>
-    <string name="label_reference_number">Original reference number</string>
-    <string name="hint_reference_number">From the sale receipt</string>
-    <string name="reference_number_required">Enter the original sale\'s reference number</string>
     <string name="emv_param_empty">No rows in this category</string>
     <string name="emv_param_load_failed">Failed to load — see logcat</string>
     <string name="emv_param_cache_empty">The cache is empty — it loads at the first transaction</string>
     <string name="placeholder">—</string>
-
-    <string name="sale_waiting">Waiting to start…</string>
-    <string name="label_amount_due">Amount due</string>
-
-    <string name="transaction_type_sale">Sale</string>
-    <string name="transaction_type_cash_in">Cash In</string>
-    <string name="transaction_type_refund">Refund</string>
-
-    <string name="result_details_title">Transaction details</string>
-    <string name="label_pan_result">PAN</string>
-    <string name="label_tvr">TVR (Terminal Verification Result)</string>
-    <string name="label_tac_denial">TAC Denial (Terminal)</string>
-    <string name="label_iac_denial">IAC Denial (Card)</string>
-    <string name="label_icc_data">Field 55 / TLV (ICC Data)</string>
-    <string name="action_log_apdu">Log APDU commands for every EMV stage</string>
-    <string name="action_print_result">Print</string>
-    <string name="result_printed">Sent to printer</string>
-    <string name="outcome_declined">TRANSACTION DECLINED</string>
-    <string name="outcome_approved">TRANSACTION APPROVED</string>
-    <string name="outcome_failed">TRANSACTION FAILED</string>
-    <string name="outcome_cancelled">TRANSACTION CANCELLED</string>
-    <string name="outcome_terminal_busy">POS TERMINAL BUSY</string>
-    <string name="outcome_bank_declined">DECLINED BY THE BANK</string>
-    <string name="outcome_card_declined">DECLINED BY THE CARD</string>
-    <string name="label_closing">Closing at the bank</string>
-    <string name="sale_running">The sale is still running — wait for its result</string>
-    <string name="action_try_again">Try again</string>
-    <string name="action_done">Done</string>
-    <string name="apdu_trace_title">APDU trace (every EMV level)</string>
-    <string name="apdu_trace_empty">APDU commands and responses appear here once the card is read.</string>
-    <string name="action_copy_apdu">Copy</string>
-    <string name="action_print_apdu">Print APDU log</string>
-    <string name="apdu_trace_copied">APDU trace copied to clipboard</string>
-    <string name="apdu_trace_nothing">No APDU trace yet</string>
 
     <string name="action_change_country">Change terminal country</string>
     <string name="country_changed">Terminal country set to %1$s (%2$s)</string>
