@@ -261,11 +261,19 @@ public abstract class PosTerminal {
         private final List<OnlineRequest> online = new ArrayList<>();
         private final int id = TRANSACTION_IDS.incrementAndGet();
         private final long createdAt = System.currentTimeMillis();
+        // The transaction's own observer, the one that runs each step's case. Made with the
+        // transaction, subscribed when it begins (begin()), disposed when it ends (onEnding()):
+        // the transaction owns what it subscribes. final: begin() runs on the caller's thread,
+        // onEnding() on the transaction thread.
+        private final TransactionStepObserver stepObserver = new TransactionStepObserver();
 
-        private Transaction(TransactionConfig config, CommunicationBehavior activeCommunication) {
+        /**
+         * Nothing is subscribed here: a transaction the busy terminal refuses never begins, so it
+         * never gets an observer. Package-private for the tests.
+         */
+        Transaction(TransactionConfig config, CommunicationBehavior activeCommunication) {
             this.config = config;
             this.activeCommunication = activeCommunication;
-            steps.subscribe(new TransactionStepObserver());
         }
 
         CommunicationBehavior comm() {
@@ -376,7 +384,25 @@ public abstract class PosTerminal {
             return d != null && d.getStep() == TransactionStep.CANCELLING;
         }
 
+        /** For the tests: something listens to the steps (this transaction's observer or another). */
+        boolean stepsObserved() {
+            return steps.hasObservers();
+        }
+
+        /** For the tests: the transaction has let go of its own observer (it has ended). */
+        boolean stepObserverDisposed() {
+            return stepObserver.isDisposed();
+        }
+
+        /**
+         * The transaction starts its own state machine: its observer is subscribed, then
+         * TRANSACTION_STARTED published. Called once the terminal took the transaction, so a
+         * refused one subscribes nothing. The observer is the first subscriber, since nobody
+         * outside holds the transaction yet; a ReplaySubject delivers each step to its
+         * subscribers in the order they came, so each step reaches its case before anyone outside.
+         */
         private void begin() {
+            steps.subscribe(stepObserver);
             publish(TransactionStepEvent.of(TransactionStep.TRANSACTION_STARTED));
         }
 
@@ -467,11 +493,15 @@ public abstract class PosTerminal {
             publish(end == TransactionStep.ERROR
                     ? errorEvent(decision.getString(TransactionStepEvent.KEY_ERROR))
                     : TransactionStepEvent.of(end));
-            // Nothing follows the end: complete, so every subscriber is let go without having to
-            // dispose. The steps stay readable (decision(), a late subscriber's replay).
+            // Nothing follows the end: complete, so every subscriber is let go. The steps stay
+            // readable (decision(), a late subscriber's replay).
             synchronized (steps) {
                 steps.onComplete();
             }
+            // Then the transaction lets go of its own observer. onEnding runs inside that
+            // observer's onNext (ENDING); disposing it from there is allowed, and only the end and
+            // the completion, which have no case, are then not delivered to it.
+            stepObserver.dispose();
         }
 
         /** Closed already: an ACKNOWLEDGING / REVERSING with its request id is in the steps. */
