@@ -75,8 +75,7 @@ public class PaxEmvBehavior extends AbstractEmvBehavior
 
     private volatile boolean pendingFallback;
 
-    @Nullable
-    private volatile String lastContactlessPan;
+    private final SingleTapPan lastTap = new SingleTapPan();
 
     /** 9F21 for this transaction, as handed to the kernels in preTransProcess. */
     @Nullable
@@ -97,15 +96,16 @@ public class PaxEmvBehavior extends AbstractEmvBehavior
         pendingFallback = false;
         EmvDeviceImpl.getInstance().setApduTrace(engine().apduTrace());
         applyRequestedCurrency(config);
+        // Every start uses the last tap up: a "03" gets it once, any other start drops it
+        String tapPan = lastTap.take();
         if (config.isPinOnly()) {
-            String singleTapPan = config.getPan() != null && !config.getPan().isEmpty()
-                    ? config.getPan() : lastContactlessPan;
-            if (singleTapPan != null && !singleTapPan.isEmpty()) {
-                runExternalSingleTapPin(config, singleTapPan);
+            if (tapPan == null) {
+                ez("6.0", "Single Tap: no contactless card before this PIN request — refused");
+                finishError("Single Tap: no contactless card before this PIN request");
                 return;
             }
-        } else {
-            lastContactlessPan = null;
+            runExternalSingleTapPin(config, tapPan);
+            return;
         }
         if (!prepareKernel(config)) {
             finishError("Terminal initialization failed");
@@ -118,6 +118,8 @@ public class PaxEmvBehavior extends AbstractEmvBehavior
      * External-host Mastercard Single Tap ({@code processingCode = "03"}): prompts the PED for
      * the online PIN under the caller's key index using the PAN from the preceding contactless
      * sale (no second tap), then delivers the encrypted PIN block through {@link #askTheBank()}.
+     * The PAN is this transaction's from here ({@code tx.singleTapPan}, read by the PIN pad);
+     * {@link SingleTapPan} already forgot it, so a second "03" for the same tap is refused.
      */
     private void runExternalSingleTapPin(TransactionConfig config, String pan) {
         try {
@@ -129,7 +131,7 @@ public class PaxEmvBehavior extends AbstractEmvBehavior
             finishError("Neptune DAL is not ready — cannot enter PIN");
             return;
         }
-        lastContactlessPan = pan;
+        tx.singleTapPan = pan;
         ez("6.0", "Single Tap: PIN only for pan=" + EasyLog.pan(pan) + ", no card read");
         publish(TransactionStepEvent.of(TransactionStep.SINGLE_TAP_PIN_REQUIRED,
                 "Enter online PIN"));
@@ -1422,7 +1424,7 @@ public class PaxEmvBehavior extends AbstractEmvBehavior
         long shownAt = SystemClock.elapsedRealtime();
         int ret = pinEntry.enter(request,amountMinor, tx, () -> {
             if (activeCard == null) {
-                return lastContactlessPan != null ? lastContactlessPan : "";
+                return tx.singleTapPan != null ? tx.singleTapPan : "";
             }
             return activeCard.isContactless() ? getContactlessPan() : getContactPan();
         }, pinKeyIndex, useAes);
@@ -1531,8 +1533,8 @@ public class PaxEmvBehavior extends AbstractEmvBehavior
         }
         boolean contactless = activeCard.isContactless();
         String pan = contactless ? getContactlessPan() : getContactPan();
-        if (contactless && pan != null && !pan.isEmpty()) {
-            lastContactlessPan = pan;
+        if (contactless) {
+            lastTap.cardRead(pan);
         }
         String track2 = contactless ? getContactlessTrack2Data() : getContactTrack2Data();
         String cardHolderName = contactless ? getContactlessCardholderName() : getContactCardholderName();

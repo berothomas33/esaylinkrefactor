@@ -67,6 +67,10 @@ final class PaxKernelSession {
     /** Mastercard Single Tap: the PIN was asked for once in this attempt — never a second time. */
     boolean singleTapPinEntered;
 
+    /** External Single Tap ("03"): the PAN of the tap before it, for the PIN block (no card here). */
+    @Nullable
+    String singleTapPan;
+
     /** True when this attempt is a magstripe fallback after a chip read failure. */
     boolean fallbackAttempt;
 
