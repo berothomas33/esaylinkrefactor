@@ -239,7 +239,7 @@ public final class EmvTerminalClient implements EmvTerminalClientInterface {
                 + (handed > 0 ? " (" + (System.currentTimeMillis() - handed)
                         + " ms after the card data was handed over: the host app's bank call)" : "")
                 + ": onlineAuthResult=" + request.getOnlineAuthResult()
-                + " (00=approved, 1=denied, 2=failed)"
+                + " (2=failed, 1=denied; otherwise the responseCode decides)"
                 + " responseCode=" + request.getResponseCode()
                 + " authCode=" + EasyLog.has(request.getAuthCode())
                 + " issuerAuthData(ARPC)=" + EasyLog.len(request.getIssuerAuthData())

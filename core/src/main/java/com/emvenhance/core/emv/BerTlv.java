@@ -1,7 +1,12 @@
-package com.emvenhance.network.tlv;
+package com.emvenhance.core.emv;
 
 import androidx.annotation.Nullable;
 
+/**
+ * Finds one top-level tag in a hex TLV blob (the host's chip data). Moved from :network so both
+ * ways to the bank read the host's answer with the same code. As before: it returns the value
+ * only (no tag, no length), and gives up on a length above 127 bytes (no 0x81 / 0x82 form).
+ */
 public final class BerTlv {
 
     private BerTlv() {

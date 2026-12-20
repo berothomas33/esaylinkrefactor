@@ -136,4 +136,128 @@ public class SdkMapperTest {
         assertNotNull(authTimeout.getMessage());
         assertNull(authTimeout.getArpc());
     }
+
+    // ---- completeTransaction read as :network reads its bank's answer (HostAnswer) -------------
+
+    /** The bank's chip data: 91 (ARPC), 8A, 71 and 72 — what :network gets as chipData. */
+    private static final String BANK_CHIP_DATA = "91081122334455667788" + "8A023030"
+            + "7103AABBCC" + "7202DDEE";
+
+    private static CompleteTransRequest complete(String onlineAuthResult, String responseCode) {
+        CompleteTransRequest request = new CompleteTransRequest();
+        request.setOnlineAuthResult(onlineAuthResult);
+        request.setResponseCode(responseCode);
+        request.setAuthCode("123456");
+        return request;
+    }
+
+    /** Mutation check: stop reading field55 and this fails. */
+    @Test
+    public void theBanksChipDataInField55AloneGivesTheArpcAndScripts() {
+        CompleteTransRequest request = complete(null, "00");
+        request.setField55(BANK_CHIP_DATA);
+
+        AuthResult answer = SdkMapper.toAuthResult(request);
+
+        assertTrue(answer.isApproved());
+        assertArrayEquals(new byte[] {0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77, (byte) 0x88},
+                answer.getArpc());
+        assertArrayEquals(new byte[] {(byte) 0xAA, (byte) 0xBB, (byte) 0xCC,
+                (byte) 0xDD, (byte) 0xEE}, answer.getIssuerScript());
+    }
+
+    @Test
+    public void field55WinsOverTheSeparateFields() {
+        CompleteTransRequest request = complete(CompleteTransRequest.ONLINE_AUTH_APPROVED, "00");
+        request.setField55(BANK_CHIP_DATA);
+        request.setIssuerAuthData("99999999");
+        request.setIssuerScript71("710199");
+
+        AuthResult answer = SdkMapper.toAuthResult(request);
+
+        assertEquals(0x11, answer.getArpc()[0]);
+        assertEquals((byte) 0xAA, answer.getIssuerScript()[0]);
+    }
+
+    /** field55 without 91 / 71 / 72 (e.g. the request's own field 55): the separate fields. */
+    @Test
+    public void eachTagMissingFromField55ComesFromItsSeparateField() {
+        CompleteTransRequest request = complete(CompleteTransRequest.ONLINE_AUTH_APPROVED, "00");
+        request.setField55("9F2608A1B2C3D4E5F60718" + "9F270180");
+        request.setIssuerAuthData("11223344");
+        request.setIssuerScript72("7201BB");
+
+        AuthResult answer = SdkMapper.toAuthResult(request);
+
+        assertArrayEquals(new byte[] {0x11, 0x22, 0x33, 0x44}, answer.getArpc());
+        assertArrayEquals(new byte[] {0x72, 0x01, (byte) 0xBB}, answer.getIssuerScript());
+    }
+
+    /**
+     * Whatever the host app writes for "approved" ("0", "00", nothing), the bank's response code
+     * decides. Mutation check: decide by onlineAuthResult again and "0" fails.
+     */
+    @Test
+    public void theResponseCodeDecidesNotTheApprovedConstant() {
+        for (String approvedFlag : new String[] {"0", "00", "", null}) {
+            AuthResult answer = SdkMapper.toAuthResult(complete(approvedFlag, "00"));
+            assertTrue("onlineAuthResult=" + approvedFlag, answer.isApproved());
+            assertEquals("00", answer.getResponseCode());
+        }
+        AuthResult declined = SdkMapper.toAuthResult(
+                complete(CompleteTransRequest.ONLINE_AUTH_APPROVED, "51"));
+        assertFalse(declined.isApproved());
+        assertFalse(declined.isFailed());
+        assertEquals("51", declined.getResponseCode());
+    }
+
+    /** Mutation check: drop the DENIED case and "00" reads as an approval. */
+    @Test
+    public void deniedIsNeverAnApproval() {
+        AuthResult withZero = SdkMapper.toAuthResult(
+                complete(CompleteTransRequest.ONLINE_AUTH_DENIED, "00"));
+        assertFalse(withZero.isApproved());
+        assertFalse(withZero.isFailed());
+
+        AuthResult noCode = SdkMapper.toAuthResult(
+                complete(CompleteTransRequest.ONLINE_AUTH_DENIED, null));
+        assertFalse(noCode.isApproved());
+        assertEquals("05", noCode.getResponseCode());
+    }
+
+    @Test
+    public void approvedWithNoResponseCodeIsAnApproval() {
+        AuthResult answer = SdkMapper.toAuthResult(
+                complete(CompleteTransRequest.ONLINE_AUTH_APPROVED, null));
+        assertTrue(answer.isApproved());
+        assertEquals("00", answer.getResponseCode());
+    }
+
+    /** No result and no code: the bank's answer is not usable, as :network reads it. */
+    @Test
+    public void nothingAtAllIsFailed() {
+        assertTrue(SdkMapper.toAuthResult(complete(null, null)).isFailed());
+        assertTrue(SdkMapper.toAuthResult(complete("", "  ")).isFailed());
+    }
+
+    @Test
+    public void aCodeThatIsNotANumberIsADeclineWithThatCode() {
+        AuthResult answer = SdkMapper.toAuthResult(complete(null, "Z3"));
+        assertFalse(answer.isApproved());
+        assertFalse(answer.isFailed());
+        assertEquals("Z3", answer.getResponseCode());
+    }
+
+    @Test
+    public void aDeclineKeepsTheCodeAsSentAndCarriesNoIssuerData() {
+        CompleteTransRequest request = complete(null, "05");
+        request.setField55(BANK_CHIP_DATA);
+
+        AuthResult answer = SdkMapper.toAuthResult(request);
+
+        assertEquals("05", answer.getResponseCode());
+        assertEquals("Declined by host (05)", answer.getMessage());
+        assertNull(answer.getArpc());
+        assertNull(answer.getIssuerScript());
+    }
 }

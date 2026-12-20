@@ -5,11 +5,14 @@ import androidx.annotation.Nullable;
 import com.emvenhance.core.card.EntryMethod;
 import com.emvenhance.core.emv.EmvTransResult;
 import com.emvenhance.core.emv.EmvTransactionResult;
+import com.emvenhance.core.emv.IssuerResponseFields;
 import com.emvenhance.core.emv.PinEnterMode;
 import com.emvenhance.core.host.AuthResult;
+import com.emvenhance.core.host.HostAnswer;
 import com.emvenhance.core.transaction.TransactionConfig;
 import com.emvenhance.core.transaction.TransactionType;
 import com.emvenhance.sdk.EmvSdkConstants;
+import com.emvenhance.sdk.SdkLog;
 import com.emvenhance.sdk.dto.CompleteTransRequest;
 import com.emvenhance.sdk.dto.TransRequest;
 import com.emvenhance.sdk.dto.TransResponse;
@@ -163,33 +166,63 @@ public final class SdkMapper {
     }
 
     /**
-     * Converts {@link CompleteTransRequest} (including separate tag 71 and tag 72 issuer scripts)
-     * into {@link AuthResult} for 2nd GENERATE AC and issuer script execution.
+     * The host app's {@link CompleteTransRequest} read as the bank's answer for the 2nd GENERATE
+     * AC, the way :network reads its own bank's answer ({@link HostAnswer}): the host app only
+     * passes the bank's fields on, the EMV reading is ours.
+     * <ul>
+     *   <li>onlineAuthResult FAILED: failed (the bank didn't answer).</li>
+     *   <li>onlineAuthResult DENIED: declined, never read as an approval.</li>
+     *   <li>Otherwise the response code decides, as in {@link HostAnswer}; an empty code counts as
+     *       "00" only when onlineAuthResult says APPROVED.</li>
+     *   <li>ARPC and scripts: from field55 (the bank's chip data) as :network reads chipData;
+     *       per tag, the separate fields when field55 doesn't carry it.</li>
+     * </ul>
      */
     @NonNull
     public static AuthResult toAuthResult(@NonNull CompleteTransRequest request) {
-        String onlineResult = request.getOnlineAuthResult() != null
-                ? request.getOnlineAuthResult().trim() : "";
-        String respCode = request.getResponseCode() != null
-                ? request.getResponseCode().trim() : "";
-        String authCode = request.getAuthCode() != null ? request.getAuthCode().trim() : "";
+        String onlineResult = trimmed(request.getOnlineAuthResult());
+        String respCode = trimmed(request.getResponseCode());
+        String authCode = trimmed(request.getAuthCode());
 
         if (CompleteTransRequest.ONLINE_AUTH_FAILED.equals(onlineResult)) {
+            SdkLog.i("7.1", "completeTransaction read as FAILED: onlineAuthResult=" + onlineResult);
             return AuthResult.failed("Online authorization timed out or failed");
         }
 
-        byte[] arpc = hexToBytes(request.getIssuerAuthData());
-        byte[] scripts = combineScripts(request.getIssuerScript71(), request.getIssuerScript72());
+        String field55 = request.getField55();
+        byte[] arpcInField55 = IssuerResponseFields.arpc(field55);
+        byte[] scriptsInField55 = IssuerResponseFields.issuerScript(field55);
+        byte[] arpc = arpcInField55 != null
+                ? arpcInField55 : hexToBytes(request.getIssuerAuthData());
+        byte[] scripts = scriptsInField55 != null
+                ? scriptsInField55
+                : combineScripts(request.getIssuerScript71(), request.getIssuerScript72());
 
-        boolean approved = CompleteTransRequest.ONLINE_AUTH_APPROVED.equals(onlineResult)
-                || (onlineResult.isEmpty() && "00".equals(respCode));
-        if (approved) {
-            String effectiveRespCode = respCode.isEmpty() ? "00" : respCode;
-            return AuthResult.approved(authCode, effectiveRespCode, arpc, scripts);
+        AuthResult answer;
+        if (CompleteTransRequest.ONLINE_AUTH_DENIED.equals(onlineResult)) {
+            String declineCode = !respCode.isEmpty() ? respCode : "05";
+            answer = AuthResult.declined(declineCode, "Declined by host (" + declineCode + ")");
+        } else {
+            String code = respCode.isEmpty()
+                    && CompleteTransRequest.ONLINE_AUTH_APPROVED.equals(onlineResult)
+                    ? "00" : respCode;
+            answer = HostAnswer.of(code, authCode, "Declined by host (" + code + ")", arpc,
+                    scripts);
         }
+        SdkLog.i("7.1", "completeTransaction read as "
+                + (answer.isApproved() ? "APPROVED" : answer.isFailed() ? "FAILED" : "DECLINED")
+                + " rc=" + answer.getResponseCode()
+                + " (onlineAuthResult=" + onlineResult + ", responseCode=" + respCode + ")"
+                + "; ARPC from " + (arpcInField55 != null ? "field55"
+                        : arpc != null ? "issuerAuthData" : "nowhere")
+                + ", scripts from " + (scriptsInField55 != null ? "field55"
+                        : scripts != null ? "issuerScript71/72" : "nowhere")
+                + (answer.isApproved() ? "" : " (a decline carries neither, as :network's)"));
+        return answer;
+    }
 
-        String declineCode = !respCode.isEmpty() ? respCode : "05";
-        return AuthResult.declined(declineCode, "Declined by host (" + declineCode + ")");
+    private static String trimmed(@Nullable String value) {
+        return value != null ? value.trim() : "";
     }
 
     @Nullable

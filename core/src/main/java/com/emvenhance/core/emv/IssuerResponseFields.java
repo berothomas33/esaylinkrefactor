@@ -1,7 +1,12 @@
-package com.emvenhance.network.tlv;
+package com.emvenhance.core.emv;
 
 import androidx.annotation.Nullable;
 
+/**
+ * The issuer's data in the host's chip data: the ARPC (91) and the issuer scripts (71, 72), as
+ * values. Moved from :network: the same reading for the bank :network calls and for the bank the
+ * host app calls (the SDK's completeTransaction).
+ */
 public final class IssuerResponseFields {
 
     private static final String TAG_ARPC = "91";

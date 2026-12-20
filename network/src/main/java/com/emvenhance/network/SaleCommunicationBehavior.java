@@ -4,12 +4,14 @@ import android.content.Context;
 import android.util.Log;
 import androidx.annotation.Nullable;
 
+import com.emvenhance.core.emv.BerTlv;
 import com.emvenhance.core.emv.EmvTransactionResult;
 import com.emvenhance.core.card.EntryMethod;
 import com.emvenhance.core.transaction.TransactionConfig;
 import com.emvenhance.core.transaction.TransactionType;
 import com.emvenhance.core.host.AuthResult;
 import com.emvenhance.core.host.CommunicationBehavior;
+import com.emvenhance.core.host.HostAnswer;
 import com.emvenhance.core.host.TerminalKeys.Key;
 import com.emvenhance.network.crypto.PedEnvelopeCrypto;
 import com.emvenhance.network.model.AcknowledgementRequest;
@@ -23,8 +25,6 @@ import com.emvenhance.network.model.SaleRequest;
 import com.emvenhance.network.model.SaleResponse;
 import com.emvenhance.network.onboarding.OnboardingClient;
 import com.emvenhance.network.onboarding.OnboardingState;
-import com.emvenhance.network.tlv.BerTlv;
-import com.emvenhance.network.tlv.IssuerResponseFields;
 import com.google.gson.Gson;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -639,17 +639,10 @@ public final class SaleCommunicationBehavior implements CommunicationBehavior {
         }
     }
 
+    /** The rules live in core's HostAnswer, shared with the SDK's completeTransaction. */
     private static AuthResult toAuthResult(SaleResponse response) {
-        if (response.getResponseCode() == null) {
-            return AuthResult.failed("Online failed: the host's answer has no response code");
-        }
-        if (response.getResponseCode() != 0) {
-            String message = response.getResponseMessage() != null ? response.getResponseMessage() : "Declined";
-            return AuthResult.declined(String.valueOf(response.getResponseCode()), message);
-        }
-        String authCode = response.getAuthCode() != null ? response.getAuthCode() : "";
-        byte[] arpc = IssuerResponseFields.arpc(response.getChipData());
-        byte[] issuerScript = IssuerResponseFields.issuerScript(response.getChipData());
-        return AuthResult.approved(authCode, "00", arpc, issuerScript);
+        Integer code = response.getResponseCode();
+        return HostAnswer.fromChipData(code != null ? String.valueOf(code) : null,
+                response.getAuthCode(), response.getResponseMessage(), response.getChipData());
     }
 }
