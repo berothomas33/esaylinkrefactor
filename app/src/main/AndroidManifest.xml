@@ -24,6 +24,9 @@
             </intent-filter>
         </activity>
         <activity
+            android:name=".ui.AmountActivity"
+            android:exported="false" />
+        <activity
             android:name=".ui.EmvParamActivity"
             android:exported="false" />
         <activity

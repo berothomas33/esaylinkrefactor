@@ -6,11 +6,8 @@ import com.emvenhance.core.util.EasyLog;
 import androidx.annotation.NonNull;
 import com.emvenhance.core.terminal.PosTerminal;
 import com.emvenhance.emvflow.runtime.EmvFlowRuntime;
-import com.emvenhance.network.crypto.PedEnvelopeCrypto;
-import com.emvenhance.network.onboarding.OnboardingState;
 import com.emvenhance.vendor.pax.PaxMasterKey;
 import com.emvenhance.vendor.pax.PaxTerminal;
-import com.emvenhance.vendor.pax.PaxTerminalKeys;
 import com.pax.commonlib.utils.LogUtils;
 
 public final class TerminalFactory {
@@ -33,9 +30,8 @@ public final class TerminalFactory {
             EasyLog.w("0.4", "PAX", "POS master key not written: " + e.getClass().getSimpleName()
                     + " " + e.getMessage());
         }
-        OnboardingState.useMasterKey(new PaxMasterKey());
-        PedEnvelopeCrypto.useKeys(new PaxTerminalKeys());
-        EasyLog.i("0.4", "PAX", "PED keys handed to :network (master key, TDK / TPK)");
+        // No :network here (the SDK AAR has none): an app that talks to the bank itself takes the
+        // PED keys from PosTerminal.masterKey() / terminalKeys().
         PosTerminal terminal = new PaxTerminal();
         EasyLog.i("0.4", "PAX", "PAX terminal created in "
                 + (SystemClock.elapsedRealtime() - start) + " ms");

@@ -135,14 +135,13 @@ dependencies {
     implementation project(':core')
     implementation project(':network')
 
-    // The demo is a host app of the EMV SDK, like momkn_card_acceptance, without card payments:
-    // sales run in momkn_card_acceptance against the AAR. Its screens use the SDK's terminal. The
-    // SDK only compiles against the vendor; the "vendor" flavor below supplies it.
-    implementation project(':easylink-sdk')
+    // No :easylink-sdk: the demo runs on its own, as before the SDK (rki): it creates the terminal
+    // and sends its sales to the bank through :network. The SDK is tested as an AAR inside
+    // momkn_card_acceptance.
 
     // Each vendor is its own module: its code can't reach the app, and the app reaches it only
-    // through the SDK and PosTerminal. Every screen is in src/main; the vendor flavors only pick
-    // the module.
+    // through TerminalFactory, VendorApplication and PosTerminal. Every screen is in src/main; the
+    // vendor flavors only pick the module.
     paxImplementation project(':vendor-pax')
     // NeptuneLite is compileOnly in the PAX modules; the host app ships it, as acceptance does.
     paxImplementation files(rootProject.file('vendor-pax/libs/sdk/poslib/libs/neptuneLiteApi_V4_27_00_20260519.jar'))

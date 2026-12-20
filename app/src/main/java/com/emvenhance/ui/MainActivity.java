@@ -30,6 +30,8 @@ public class MainActivity extends AppCompatActivity {
         }
 
         binding.modeLabel.setText(getString(R.string.vendor_label, BuildConfig.VENDOR));
+        binding.btnStartTransaction.setOnClickListener(
+                v -> startActivity(new Intent(this, AmountActivity.class)));
         binding.btnOnboarding.setOnClickListener(
                 v -> startActivity(new Intent(this, OnboardingActivity.class)));
 

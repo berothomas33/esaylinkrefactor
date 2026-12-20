@@ -6,9 +6,8 @@ import com.emvenhance.core.terminal.PosTerminal;
 import io.reactivex.rxjava3.core.Observable;
 
 /**
- * The SDK's terminal for a host that needs more than the EasyLink API: the demo app's EMV
- * parameter, country, print and APDU trace screens. Not part of EasyLink; momkn_card_acceptance
- * does not use it.
+ * The SDK's terminal for a host that needs more than the EasyLink API (EMV parameters, countries,
+ * printing, the APDU trace). Not part of EasyLink; momkn_card_acceptance does not use it.
  *
  * <p>There is one terminal per process, created by {@link EmvTerminalClient#getInstance(Context)}.
  * A host must not create a second one with {@code TerminalFactory.create}: two terminals would

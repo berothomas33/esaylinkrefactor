@@ -2,7 +2,9 @@ package com.emvenhance.vendor.pax;
 
 import androidx.annotation.Nullable;
 import com.emvenhance.core.host.CommunicationBehavior;
+import com.emvenhance.core.host.MasterKey;
 import com.emvenhance.core.host.PrinterBehavior;
+import com.emvenhance.core.host.TerminalKeys;
 import com.emvenhance.core.param.EmvParams;
 import com.emvenhance.core.terminal.PosTerminal;
 import com.emvenhance.core.util.EasyLog;
@@ -62,6 +64,16 @@ public class PaxTerminal extends PosTerminal {
     @Override
     public EmvParams emvParams() {
         return new PaxEmvParams(this);
+    }
+
+    @Override
+    public MasterKey masterKey() {
+        return new PaxMasterKey();
+    }
+
+    @Override
+    public TerminalKeys terminalKeys() {
+        return new PaxTerminalKeys();
     }
 
     @Override

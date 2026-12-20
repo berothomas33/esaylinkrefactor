@@ -55,11 +55,11 @@ ext {
             ?: new File("${rootDir}/../maven-repo").absolutePath
 
     // The modules in the AAR: the SDK, core and the PAX vendor with what it uses. The PAX build is
-    // the one acceptance gets; :easylink-sdk itself only compiles against :vendor-pax.
+    // the one acceptance gets; :easylink-sdk itself only compiles against :vendor-pax. No :network:
+    // the host app talks to its own bank, and only the demo app uses :network.
     sdkPublishModules = [
             ':easylink-sdk',
             ':core',
-            ':network',
             ':vendor-pax',
             ':vendor-pax:libs:sdk:emvbase',
             ':vendor-pax:libs:sdk:emvlib',

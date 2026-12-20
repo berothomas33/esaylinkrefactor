@@ -9,7 +9,9 @@ import com.emvenhance.core.transaction.TransactionStep;
 import com.emvenhance.core.transaction.TransactionStepEvent;
 import com.emvenhance.core.host.AuthResult;
 import com.emvenhance.core.host.CommunicationBehavior;
+import com.emvenhance.core.host.MasterKey;
 import com.emvenhance.core.host.PrinterBehavior;
+import com.emvenhance.core.host.TerminalKeys;
 import com.emvenhance.core.param.EmvParams;
 import com.emvenhance.core.emv.ApduTrace;
 import com.emvenhance.core.util.EasyLog;
@@ -244,6 +246,24 @@ public abstract class PosTerminal {
 
     @Nullable
     public EmvParams emvParams() {
+        return null;
+    }
+
+    /**
+     * The PED's POS master key, for an app that talks to the host itself (the demo hands it to
+     * :network). {@code null}: this vendor has none.
+     */
+    @Nullable
+    public MasterKey masterKey() {
+        return null;
+    }
+
+    /**
+     * The PED's session keys (KEK, MAK, TDK, TPK), for an app that talks to the host itself (the
+     * demo hands them to :network). {@code null}: this vendor has none.
+     */
+    @Nullable
+    public TerminalKeys terminalKeys() {
         return null;
     }
 
