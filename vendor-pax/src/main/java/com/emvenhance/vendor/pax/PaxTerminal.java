@@ -8,7 +8,7 @@ import com.emvenhance.core.host.TerminalKeys;
 import com.emvenhance.core.param.EmvParams;
 import com.emvenhance.core.terminal.PosTerminal;
 import com.emvenhance.core.util.EasyLog;
-import com.emvenhance.settings.PinBypassSettings;
+import com.emvenhance.core.settings.PinBypassSettings;
 import com.pax.commonlib.application.BaseApplication;
 import com.pax.commonlib.utils.LogUtils;
 import com.pax.configservice.impl.EmvParamService;

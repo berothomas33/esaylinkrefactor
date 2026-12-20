@@ -1,8 +1,13 @@
-package com.emvenhance.settings;
+package com.emvenhance.core.settings;
 
 import android.content.Context;
 import android.content.SharedPreferences;
 
+/**
+ * Whether the cardholder may skip the PIN. The vendor's PIN entry reads it (PAX:
+ * {@code PaxPinEntry}); the demo's onboarding screen sets it. In :core because both the SDK AAR
+ * and the demo APK have :core, and the AAR has no :network.
+ */
 public final class PinBypassSettings {
 
     private static final String PREFS_NAME = "terminal_settings";

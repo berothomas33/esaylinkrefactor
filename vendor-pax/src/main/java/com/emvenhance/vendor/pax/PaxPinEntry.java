@@ -2,7 +2,7 @@ package com.emvenhance.vendor.pax;
 
 import androidx.annotation.Nullable;
 import com.emvenhance.emvflow.device.EmvDeviceImpl;
-import com.emvenhance.settings.PinBypassSettings;
+import com.emvenhance.core.settings.PinBypassSettings;
 import com.emvenhance.vendor.pax.PaxKernelSession.PinRequest;
 import com.pax.bizlib.ped.PedHelper;
 import com.pax.commonlib.utils.LogUtils;

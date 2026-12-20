@@ -15,7 +15,7 @@ import com.emvenhance.network.HostSettings;
 import com.emvenhance.network.onboarding.OnboardingClient;
 import com.emvenhance.network.onboarding.OnboardingState;
 import com.emvenhance.network.onboarding.model.CreateTokenResult;
-import com.emvenhance.settings.PinBypassSettings;
+import com.emvenhance.core.settings.PinBypassSettings;
 import com.google.android.material.button.MaterialButton;
 import com.google.android.material.switchmaterial.SwitchMaterial;
 
