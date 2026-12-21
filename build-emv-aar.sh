@@ -3,15 +3,15 @@
 # PAX libs) into ./dist.
 #
 # Usage:
-#   ./build-emv-aar.sh                 # version 1.0.5
-#   ./build-emv-aar.sh -v 1.0.6        # different version
+#   ./build-emv-aar.sh                 # version 1.0.6
+#   ./build-emv-aar.sh -v 1.0.7        # different version
 #   ./build-emv-aar.sh --clean         # gradle clean first
 set -euo pipefail
 
 SDK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 DIST="$SDK_DIR/dist"
 
-VERSION="1.0.5"
+VERSION="1.0.6"
 CLEAN=0
 
 while [[ $# -gt 0 ]]; do
