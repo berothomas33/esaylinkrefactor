@@ -75,8 +75,6 @@ public class PaxEmvBehavior extends AbstractEmvBehavior
 
     private volatile boolean pendingFallback;
 
-    private final SingleTapPan lastTap = new SingleTapPan();
-
     /** 9F21 for this transaction, as handed to the kernels in preTransProcess. */
     @Nullable
     private volatile byte[] transTime;
@@ -96,74 +94,11 @@ public class PaxEmvBehavior extends AbstractEmvBehavior
         pendingFallback = false;
         EmvDeviceImpl.getInstance().setApduTrace(engine().apduTrace());
         applyRequestedCurrency(config);
-        // Every start uses the last tap up: a "03" gets it once, any other start drops it
-        String tapPan = lastTap.take();
-        if (config.isPinOnly()) {
-            if (tapPan == null) {
-                ez("6.0", "Single Tap: no contactless card before this PIN request — refused");
-                finishError("Single Tap: no contactless card before this PIN request");
-                return;
-            }
-            runExternalSingleTapPin(config, tapPan);
-            return;
-        }
         if (!prepareKernel(config)) {
             finishError("Terminal initialization failed");
             return;
         }
         searchCard();
-    }
-
-    /**
-     * External-host Mastercard Single Tap ({@code processingCode = "03"}): prompts the PED for
-     * the online PIN under the caller's key index using the PAN from the preceding contactless
-     * sale (no second tap), then delivers the encrypted PIN block through {@link #askTheBank()}.
-     * The PAN is this transaction's from here ({@code tx.singleTapPan}, read by the PIN pad);
-     * {@link SingleTapPan} already forgot it, so a second "03" for the same tap is refused.
-     */
-    private void runExternalSingleTapPin(TransactionConfig config, String pan) {
-        try {
-            EmvFlowRuntime.init(EmvFlowRuntime.getApp());
-        } catch (Throwable t) {
-            LogUtils.e(TAG, "EmvFlowRuntime.init failed for Single Tap PIN", t);
-        }
-        if (!EmvFlowRuntime.isReady()) {
-            finishError("Neptune DAL is not ready — cannot enter PIN");
-            return;
-        }
-        tx.singleTapPan = pan;
-        ez("6.0", "Single Tap: PIN only for pan=" + EasyLog.pan(pan) + ", no card read");
-        publish(TransactionStepEvent.of(TransactionStep.SINGLE_TAP_PIN_REQUIRED,
-                "Enter online PIN"));
-        int ret = onCardHolderPwd(true, false, 0, null);
-        ez("6.0", "Single Tap: PIN entry ret=" + ret
-                + " pinBlock=" + (tx.lastOnlinePinBlock != null ? "yes" : "no"));
-        if (ret != RetCode.EMV_OK || tx.lastOnlinePinBlock == null) {
-            finishError("Online PIN not entered — cancelled or timed out");
-            return;
-        }
-        String pinBlockHex = ConvertUtils.bcd2Str(tx.lastOnlinePinBlock,
-                tx.lastOnlinePinBlock.length);
-        EmvTransactionResult result = new EmvTransactionResult.Builder()
-                .pan(pan)
-                .maskedPan(PaxCardData.maskPan(pan))
-                .pinBlock(pinBlockHex)
-                .hasPin(true)
-                .pinEnterMode(PinEnterMode.ONLINE)
-                .emvResult(EmvTransResult.EMV_ONLINE_REQUEST)
-                .entryMethod(EntryMethod.CONTACTLESS)
-                .build();
-        activeConfig = config.withPan(pan)
-                .withOnlinePinBlock(pinBlockHex)
-                .withEmvResult(result);
-        askTheBank();
-        AuthResult answer = bankAnswer();
-        if (answer != null && answer.isApproved()) {
-            finishApproved("SINGLE TAP PIN CAPTURED");
-        } else {
-            finishDeclined(answer != null && answer.getMessage() != null
-                    ? answer.getMessage() : "DECLINED");
-        }
     }
 
     private static void applyRequestedCurrency(TransactionConfig config) {
@@ -1427,12 +1362,10 @@ public class PaxEmvBehavior extends AbstractEmvBehavior
                 + " triesLeft=" + request.leftTimes
                 + " keyIndex=" + pinKeyIndex + " aes=" + useAes);
         long shownAt = SystemClock.elapsedRealtime();
-        int ret = pinEntry.enter(request,amountMinor, tx, () -> {
-            if (activeCard == null) {
-                return tx.singleTapPan != null ? tx.singleTapPan : "";
-            }
-            return activeCard.isContactless() ? getContactlessPan() : getContactPan();
-        }, pinKeyIndex, useAes);
+        int ret = pinEntry.enter(request, amountMinor, tx,
+                () -> activeCard != null && activeCard.isContactless()
+                        ? getContactlessPan() : getContactPan(),
+                pinKeyIndex, useAes);
         ez("4.3", "PIN pad closed after " + (SystemClock.elapsedRealtime() - shownAt) + " ms: ret="
                 + ret + (ret == RetCode.EMV_OK ? " (entered)"
                         : ret == EmvConstant.ContactCallbackStatus.NO_PASSWORD ? " (bypassed)"
@@ -1538,9 +1471,6 @@ public class PaxEmvBehavior extends AbstractEmvBehavior
         }
         boolean contactless = activeCard.isContactless();
         String pan = contactless ? getContactlessPan() : getContactPan();
-        if (contactless) {
-            lastTap.cardRead(pan);
-        }
         String track2 = contactless ? getContactlessTrack2Data() : getContactTrack2Data();
         String cardHolderName = contactless ? getContactlessCardholderName() : getContactCardholderName();
         String onlinePinBlockHex = tx.lastOnlinePinBlock != null

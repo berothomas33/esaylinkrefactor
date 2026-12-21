@@ -32,7 +32,7 @@ public final class CardSearchActivity extends Activity {
     static final class State {
         /** The current step, e.g. "Waiting for card", "Reading card". */
         final String banner;
-        /** The amount, formatted; {@code null} hides the amount card (Single Tap PIN). */
+        /** The amount, formatted; {@code null} hides the amount card. */
         @Nullable
         final String amount;
         /** The swipe / insert / tap choices: shown only while no card is detected. */

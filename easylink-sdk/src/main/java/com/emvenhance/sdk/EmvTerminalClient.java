@@ -145,7 +145,6 @@ public final class EmvTerminalClient implements EmvTerminalClientInterface {
 
         SdkLog.i("2.2", "mapped to: " + config.getType() + " amount=" + config.getAmountMinor()
                 + " modesMask=0x" + Integer.toHexString(config.getAllowedModesMask())
-                + " pinOnly(Single Tap)=" + config.isPinOnly()
                 + " pinKeyIndex=" + config.getPinKeyIndex()
                 + " aesPinBlock=" + config.isUseAesPinBlock()
                 + " customTags=" + (config.getTagList() != null ? config.getTagList().length : 0));
@@ -199,10 +198,9 @@ public final class EmvTerminalClient implements EmvTerminalClientInterface {
             activeSession = created;
         }
 
-        // Single Tap's second tap only collects the PIN: the amount was shown on the first tap.
         // Steps the transaction published before this reach the screen through the replay below.
-        String amountDisplay = config.isPinOnly() ? null : formatAmount(config.getAmountMinor());
-        CardSearchActivity.begin(appContext, amountDisplay, config.getType().getLabel(),
+        CardSearchActivity.begin(appContext, formatAmount(config.getAmountMinor()),
+                config.getType().getLabel(),
                 () -> cancelActiveSession("Cancelled by user"));
 
         transactions.onNext(tx);

@@ -6,6 +6,7 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.fail;
 
 import com.emvenhance.core.card.EntryMethod;
 import com.emvenhance.core.card.EntryMode;
@@ -31,7 +32,7 @@ public class SdkMapperTest {
     public void mapsTransRequestToTransactionConfig() {
         TransRequest req = new TransRequest();
         req.setAmount("25050");
-        req.setProcessingCode(EmvSdkConstants.PROC_CODE_SINGLE_TAP_PIN);
+        req.setProcessingCode(EmvSdkConstants.PROC_CODE_SALE);
         req.setEntryMode(EntryMode.CLSS.mode);
         req.setKeyIndex((byte) 0x04);
         req.setPinBlockEncryptType(PinBlockEncryptType.AES);
@@ -40,8 +41,7 @@ public class SdkMapperTest {
 
         TransactionConfig config = SdkMapper.toTransactionConfig(req);
         assertEquals(25050L, config.getAmountMinor());
-        assertEquals(TransactionType.SALE, config.getType()); // Single Tap is a flag on the sale
-        assertTrue(config.isPinOnly());
+        assertEquals(TransactionType.SALE, config.getType());
         assertTrue(config.isContactless());
         assertFalse(config.allowsChip());
         assertEquals(Byte.valueOf((byte) 0x04), config.getPinKeyIndex());
@@ -52,14 +52,28 @@ public class SdkMapperTest {
     }
 
     @Test
-    public void plainSaleIsNotPinOnly() {
+    public void refusesASingleTapPinInATransactionOfItsOwn() {
         TransRequest req = new TransRequest();
         req.setAmount("100");
-        req.setProcessingCode(EmvSdkConstants.PROC_CODE_SALE);
+        req.setProcessingCode(" 030000");
+        try {
+            SdkMapper.toTransactionConfig(req);
+            fail("\"03\" must be refused, not mapped to a sale that searches for a card");
+        } catch (SdkMapper.InvalidAmountException e) {
+            fail("\"03\" is refused as a request, not as an amount");
+        } catch (IllegalArgumentException expected) {
+            assertTrue(expected.getMessage().contains("03"));
+        }
+    }
 
-        TransactionConfig config = SdkMapper.toTransactionConfig(req);
-        assertEquals(TransactionType.SALE, config.getType());
-        assertFalse(config.isPinOnly());
+    @Test
+    public void saleRefundAndCashInAreNotRefused() {
+        for (String code : new String[] {null, "000000", "200000", "090000", "010000"}) {
+            TransRequest req = new TransRequest();
+            req.setAmount("100");
+            req.setProcessingCode(code);
+            assertNotNull(SdkMapper.toTransactionConfig(req));
+        }
         assertFalse(SdkMapper.isSingleTap(null));
         assertTrue(SdkMapper.isSingleTap(" 030000"));
     }

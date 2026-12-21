@@ -26,9 +26,8 @@ import java.util.Locale;
  * Pure translation layer between the public API DTOs ({@code com.emvenhance.sdk.dto}) and
  * {@code :core} domain objects.
  *
- * <p>EasyLink's processing codes stop here. Core knows SALE / CASH_IN / REFUND only: Mastercard
- * Single Tap ("03") is a sale with {@link TransactionConfig#withPinOnly(boolean)} set, not a type
- * of its own.
+ * <p>EasyLink's processing codes stop here. Core knows SALE / CASH_IN / REFUND only. "03" (a
+ * Single Tap PIN in a transaction of its own) is refused: see {@link #isSingleTap(String)}.
  */
 public final class SdkMapper {
 
@@ -50,11 +49,14 @@ public final class SdkMapper {
         if (amountMinor < 0) {
             throw new InvalidAmountException("Amount must not be negative");
         }
+        if (isSingleTap(request.getProcessingCode())) {
+            throw new IllegalArgumentException(
+                    "Processing code 03 (Single Tap PIN in a new transaction) is not supported");
+        }
 
         TransactionType type = toTransactionType(request.getProcessingCode());
         int mask = request.getEntryMode() & 0xFF;
-        TransactionConfig config = new TransactionConfig(type, amountMinor, EntryMethod.ANY)
-                .withPinOnly(isSingleTap(request.getProcessingCode()));
+        TransactionConfig config = new TransactionConfig(type, amountMinor, EntryMethod.ANY);
         if (mask != 0) {
             config = config.withAllowedModesMask(mask);
         }
@@ -68,7 +70,6 @@ public final class SdkMapper {
         return config;
     }
 
-    /** Single Tap ("03") is a sale: the PIN-only part is {@link #isSingleTap(String)}. */
     @NonNull
     public static TransactionType toTransactionType(@Nullable String processingCode) {
         if (processingCode == null) {
@@ -84,7 +85,12 @@ public final class SdkMapper {
         return TransactionType.SALE;
     }
 
-    /** EasyLink's processing code "03": Mastercard Single Tap, the second (PIN-only) tap. */
+    /**
+     * EasyLink's processing code "03": a Single Tap PIN in a transaction of its own, after the
+     * contactless sale ended. Refused ({@link #toTransactionConfig}: INVALID_REQUEST): the SDK
+     * keeps no card from one transaction to the next, and a "03" read as a sale would search for a
+     * card again.
+     */
     public static boolean isSingleTap(@Nullable String processingCode) {
         return processingCode != null
                 && processingCode.trim().startsWith(EmvSdkConstants.PROC_CODE_SINGLE_TAP_PIN);

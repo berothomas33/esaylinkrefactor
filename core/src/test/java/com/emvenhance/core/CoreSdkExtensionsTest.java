@@ -59,16 +59,4 @@ public class CoreSdkExtensionsTest {
         assertArrayEquals(new byte[] {(byte) 0x9F, 0x27}, keys[1]);
         assertArrayEquals(new byte[] {(byte) 0x80}, map.get(keys[1]));
     }
-
-    @Test
-    public void singleTapIsAFlagOnTheSaleNotAType() {
-        TransactionConfig sale = new TransactionConfig(TransactionType.SALE, 1000, EntryMethod.CONTACTLESS);
-        assertFalse(sale.isPinOnly());
-
-        TransactionConfig pinOnly = sale.withPinOnly(true);
-        assertTrue(pinOnly.isPinOnly());
-        assertEquals(TransactionType.SALE, pinOnly.getType());
-        // the flag survives the other copies
-        assertTrue(pinOnly.withAsyncRequestId("r1").withTagList(new int[] {0x9F26}).isPinOnly());
-    }
 }

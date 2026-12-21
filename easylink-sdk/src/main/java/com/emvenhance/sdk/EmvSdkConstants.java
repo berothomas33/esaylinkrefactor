@@ -11,7 +11,10 @@ public final class EmvSdkConstants {
     /** Processing code for standard purchase / sale. */
     public static final String PROC_CODE_SALE = "00";
 
-    /** Processing code for Mastercard Single Tap online PIN capture. */
+    /**
+     * Processing code of a Single Tap PIN in a transaction of its own. Kept for the API; a request
+     * with it is refused ({@code ResultCode.INVALID_REQUEST}).
+     */
     public static final String PROC_CODE_SINGLE_TAP_PIN = "03";
 
     /** Processing code for refund. */

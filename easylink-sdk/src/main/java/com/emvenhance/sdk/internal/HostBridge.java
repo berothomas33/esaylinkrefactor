@@ -30,7 +30,7 @@ import java.util.concurrent.atomic.AtomicReference;
  *   <li><b>Chip ({@code INSERT}):</b> delivers {@code startTransaction}'s {@link TransResponse}
  *       at {@code ONLINE_AUTHORIZATION} and pauses until {@link #complete} provides the host's
  *       {@link CompleteTransRequest} (2nd GAC + issuer scripts), or until timeout / cancel.</li>
- *   <li><b>Contactless ({@code CLSS}) / Magstripe ({@code MAG}) / Single Tap PIN:</b> delivers
+ *   <li><b>Contactless ({@code CLSS}) / Magstripe ({@code MAG}):</b> delivers
  *       {@code startTransaction}'s {@link TransResponse} and returns an immediate no-2nd-tap
  *       completion ({@link AuthResult#handedToHost}: "00" for the kernel, not a bank approval) so
  *       the terminal releases right away without waiting for {@code completeTransaction}.</li>
@@ -112,7 +112,7 @@ public final class HostBridge implements CommunicationBehavior {
                 SdkLog.i("7.4", "not chip (" + response.getCardType()
                         + "): no completeTransaction expected, the terminal is released now;"
                         + " the card's APPROVED is the terminal's, the bank's answer is the host app's");
-                // Contactless / magstripe / Single Tap PIN: acceptance app never calls
+                // Contactless / magstripe: acceptance app never calls
                 // completeTransaction(), so release the terminal immediately with no 2nd tap.
                 // Not a bank approval: the kernel needs an online result to finish with the card.
                 return AuthResult.handedToHost(

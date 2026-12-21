@@ -181,7 +181,6 @@ public abstract class PosTerminal {
                 + " amount=" + config.getAmountMinor()
                 + " mode=" + config.getMode()
                 + " modesMask=0x" + Integer.toHexString(config.getAllowedModesMask())
-                + " pinOnly=" + config.isPinOnly()
                 + " host=" + transaction.comm().getClass().getSimpleName());
         transaction.begin();
         return transaction;

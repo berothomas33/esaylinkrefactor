@@ -11,7 +11,7 @@ import java.util.Arrays;
 import java.util.Locale;
 
 /**
- * Request payload for starting a card transaction or Mastercard Single Tap PIN capture.
+ * Request payload for starting a card transaction.
  * Mirrors EasyLink's {@code TransRequest} used by {@code momkn_card_acceptance}.
  */
 public final class TransRequest implements Parcelable {
@@ -93,8 +93,8 @@ public final class TransRequest implements Parcelable {
     }
 
     /**
-     * Processing code: {@code "00"} for sale, {@code "20"} for refund, {@code "03"} for
-     * Mastercard Single Tap online PIN capture.
+     * Processing code: {@code "00"} for sale, {@code "20"} for refund. {@code "03"} (a Single
+     * Tap PIN in a transaction of its own) is refused with {@code INVALID_REQUEST}.
      */
     public void setProcessingCode(@Nullable String processingCode) {
         this.processingCode = processingCode;
