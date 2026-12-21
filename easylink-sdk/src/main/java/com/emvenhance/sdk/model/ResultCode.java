@@ -29,7 +29,7 @@ public final class ResultCode {
     /** Was: a Binder failure. Never returned in-process; kept so host code still compiles. */
     public static final String REMOTE_ERROR = "707";
 
-    /** No active pending chip transaction found for {@code completeTransaction}. */
+    /** No transaction is waiting for {@code completeTransaction} (magstripe and manual never wait). */
     public static final String NO_PENDING_TRANSACTION = "708";
 
     /** Transaction or issuer script execution declined / failed. */

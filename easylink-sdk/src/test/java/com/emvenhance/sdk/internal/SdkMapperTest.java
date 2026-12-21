@@ -225,6 +225,30 @@ public class SdkMapperTest {
         assertEquals("51", declined.getResponseCode());
     }
 
+    /**
+     * "3" is the bank asking for the PIN (Single Tap), whatever the code. Mutation check: drop the
+     * PIN_REQUIRED case and "3" with "00" reads as an approval.
+     */
+    @Test
+    public void pinRequiredIsNeitherAnApprovalNorADecline() {
+        AuthResult answer = SdkMapper.toAuthResult(
+                complete(CompleteTransRequest.ONLINE_AUTH_PIN_REQUIRED, "65"));
+        assertTrue(answer.isPinRequired());
+        assertFalse(answer.isApproved());
+        assertFalse(answer.isFailed());
+        assertEquals("65", answer.getResponseCode());
+
+        AuthResult withZero = SdkMapper.toAuthResult(
+                complete(CompleteTransRequest.ONLINE_AUTH_PIN_REQUIRED, "00"));
+        assertTrue(withZero.isPinRequired());
+        assertFalse(withZero.isApproved());
+
+        for (String other : new String[] {"00", "1", "2", null}) {
+            assertFalse("onlineAuthResult=" + other,
+                    SdkMapper.toAuthResult(complete(other, "00")).isPinRequired());
+        }
+    }
+
     /** Mutation check: drop the DENIED case and "00" reads as an approval. */
     @Test
     public void deniedIsNeverAnApproval() {

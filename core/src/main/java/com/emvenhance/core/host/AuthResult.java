@@ -68,7 +68,7 @@ public final class AuthResult {
 
     /**
      * Not the bank's answer: the card data went to the calling app, which talks to the bank itself
-     * and closes the sale there (the EMV SDK's contactless and magstripe path).
+     * and closes the sale there (the EMV SDK's magstripe and manual path).
      * The kernel still needs an online result to finish with the card, so it reads as approved
      * ("00", no ARPC, no scripts); {@link #isHandedToHost()} says that nobody approved anything yet.
      */

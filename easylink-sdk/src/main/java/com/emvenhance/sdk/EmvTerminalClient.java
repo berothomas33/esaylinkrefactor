@@ -41,8 +41,9 @@ import java.util.Locale;
  *
  * <p>The SDK has full control of the card part: {@code startTransaction} opens its card search
  * screen ({@link CardSearchActivity}), and the PIN pad and application list show over it. The host
- * app keeps the bank conversation: chip pauses at {@code ONLINE_AUTHORIZATION} until
- * {@link #completeTransaction}; contactless / magstripe release at once.
+ * app keeps the bank conversation: chip and contactless pause at {@code ONLINE_AUTHORIZATION}
+ * until {@link #completeTransaction} (a Single Tap twice: see
+ * {@link CompleteTransRequest#ONLINE_AUTH_PIN_REQUIRED}); magstripe and manual release at once.
  */
 public final class EmvTerminalClient implements EmvTerminalClientInterface {
 
@@ -237,7 +238,7 @@ public final class EmvTerminalClient implements EmvTerminalClientInterface {
                 + (handed > 0 ? " (" + (System.currentTimeMillis() - handed)
                         + " ms after the card data was handed over: the host app's bank call)" : "")
                 + ": onlineAuthResult=" + request.getOnlineAuthResult()
-                + " (2=failed, 1=denied; otherwise the responseCode decides)"
+                + " (2=failed, 1=denied, 3=PIN required; otherwise the responseCode decides)"
                 + " responseCode=" + request.getResponseCode()
                 + " authCode=" + EasyLog.has(request.getAuthCode())
                 + " issuerAuthData(ARPC)=" + EasyLog.len(request.getIssuerAuthData())
@@ -249,9 +250,9 @@ public final class EmvTerminalClient implements EmvTerminalClientInterface {
             current = activeSession;
         }
         if (current == null || !current.session.isWaitingForCompletion()) {
-            SdkLog.w("7.1", "completeTransaction: no chip transaction is waiting for it");
+            SdkLog.w("7.1", "completeTransaction: no transaction is waiting for it");
             deliverTxFailure(callback, ResultCode.NO_PENDING_TRANSACTION,
-                    "No pending chip transaction waiting for completion");
+                    "No pending transaction waiting for completion");
             return;
         }
 
@@ -268,9 +269,9 @@ public final class EmvTerminalClient implements EmvTerminalClientInterface {
                     }
                 });
         if (!accepted) {
-            SdkLog.w("7.1", "completeTransaction: the chip transaction already completed or timed out");
+            SdkLog.w("7.1", "completeTransaction: the transaction already completed or timed out");
             deliverTxFailure(callback, ResultCode.NO_PENDING_TRANSACTION,
-                    "Pending chip transaction already completed or timed out");
+                    "Pending transaction already completed or timed out");
         }
     }
 

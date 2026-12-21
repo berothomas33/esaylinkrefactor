@@ -27,13 +27,18 @@ import java.util.concurrent.atomic.AtomicReference;
  * the card data to the host app ({@code momkn_card_acceptance}), which talks to the bank itself:
  *
  * <ul>
- *   <li><b>Chip ({@code INSERT}):</b> delivers {@code startTransaction}'s {@link TransResponse}
- *       at {@code ONLINE_AUTHORIZATION} and pauses until {@link #complete} provides the host's
- *       {@link CompleteTransRequest} (2nd GAC + issuer scripts), or until timeout / cancel.</li>
- *   <li><b>Contactless ({@code CLSS}) / Magstripe ({@code MAG}):</b> delivers
- *       {@code startTransaction}'s {@link TransResponse} and returns an immediate no-2nd-tap
- *       completion ({@link AuthResult#handedToHost}: "00" for the kernel, not a bank approval) so
- *       the terminal releases right away without waiting for {@code completeTransaction}.</li>
+ *   <li><b>Chip ({@code INSERT}) and contactless ({@code CLSS}):</b> delivers
+ *       {@code startTransaction}'s {@link TransResponse} at {@code ONLINE_AUTHORIZATION} and pauses
+ *       until {@link #complete} provides the host's {@link CompleteTransRequest} (the bank's
+ *       answer; for a chip, the 2nd GAC + issuer scripts), or until timeout / cancel.</li>
+ *   <li><b>Single Tap ({@code CLSS}):</b> when that answer is "PIN required"
+ *       ({@link CompleteTransRequest#ONLINE_AUTH_PIN_REQUIRED}), the kernel takes the PIN and sends
+ *       the same sale again. Its {@link TransResponse}, now with the PIN block, is the answer to
+ *       that {@code completeTransaction}, and the bridge pauses again for the final one.</li>
+ *   <li><b>Magstripe ({@code MAG}, {@code FALLBACK}) / manual ({@code KEY_ENTRY}):</b> delivers
+ *       {@code startTransaction}'s {@link TransResponse} and returns at once
+ *       ({@link AuthResult#handedToHost}: "00" for the kernel, not a bank approval), without
+ *       waiting for {@code completeTransaction}.</li>
  * </ul>
  */
 public final class HostBridge implements CommunicationBehavior {
@@ -62,7 +67,8 @@ public final class HostBridge implements CommunicationBehavior {
     private final AtomicBoolean startDelivered = new AtomicBoolean(false);
     private final AtomicBoolean completeDelivered = new AtomicBoolean(false);
     private final AtomicBoolean waitingForCompletion = new AtomicBoolean(false);
-    private final CountDownLatch completionLatch = new CountDownLatch(1);
+    /** A new one for each wait (a Single Tap waits twice); set before waitingForCompletion. */
+    private volatile CountDownLatch completionLatch = new CountDownLatch(1);
     private final AtomicReference<AuthResult> completionAnswer = new AtomicReference<>();
     private final AtomicReference<CompleteCallbacks> completeCallbacks = new AtomicReference<>();
     private final AtomicReference<TransResponse> lastStartResponse = new AtomicReference<>();
@@ -86,11 +92,12 @@ public final class HostBridge implements CommunicationBehavior {
     public Single<AuthResult> connectToHost(TransactionConfig config) {
         return Single.fromCallable(() -> {
             TransResponse response = SdkMapper.toTransResponse(config);
+            CompleteCallbacks askedForPin = askedForPin();
             lastStartResponse.set(response);
-            boolean chipNeedsSecondGac = response.getCardType() == CardType.INSERT;
+            boolean waitsForBank = askedForPin != null || waitsForBank(response.getCardType());
 
-            if (chipNeedsSecondGac) {
-                waitingForCompletion.set(true);
+            if (waitsForBank) {
+                armCompletion();
             }
 
             SdkLog.i("5.1", "card data for the host app: cardType=" + response.getCardType()
@@ -106,24 +113,33 @@ public final class HostBridge implements CommunicationBehavior {
                     + " pinBlock=" + EasyLog.has(response.getPinBlock())
                     + " emvResult=" + response.getEmvResult()
                     + " tvr=" + response.getTvr() + " tsi=" + response.getTsi());
-            deliverStartSuccess(response);
+            if (askedForPin != null) {
+                // Single Tap: the same sale again with the PIN. It answers the completeTransaction
+                // that asked for the PIN; startTransaction's callback was answered once already.
+                SdkLog.i("5.1", "Single Tap: the sale again with the PIN, as the answer to the"
+                        + " completeTransaction that asked for it");
+                response.setEmvResult(EmvTransResult.EMV_ONLINE_REQUEST);
+                askedForPin.onCompleteSuccess(response);
+            } else {
+                deliverStartSuccess(response);
+            }
 
-            if (!chipNeedsSecondGac) {
-                SdkLog.i("7.4", "not chip (" + response.getCardType()
-                        + "): no completeTransaction expected, the terminal is released now;"
+            if (!waitsForBank) {
+                SdkLog.i("7.4", response.getCardType()
+                        + ": no completeTransaction expected, the terminal is released now;"
                         + " the card's APPROVED is the terminal's, the bank's answer is the host app's");
-                // Contactless / magstripe: acceptance app never calls
-                // completeTransaction(), so release the terminal immediately with no 2nd tap.
-                // Not a bank approval: the kernel needs an online result to finish with the card.
+                // Magstripe / manual: no kernel waits for the bank, so the terminal is released
+                // now. Not a bank approval: the sale needs an online result to finish.
                 return AuthResult.handedToHost(
                         "Card data handed to the host app; the bank's answer is the host app's");
             }
 
-            SdkLog.i("6.0", "chip: waiting up to " + completeTimeoutMs
+            SdkLog.i("6.0", response.getCardType() + ": waiting up to " + completeTimeoutMs
                     + " ms for the host app's bank answer (completeTransaction)");
+            CountDownLatch latch = completionLatch;
             long waitStart = System.currentTimeMillis();
             try {
-                boolean answered = completionLatch.await(completeTimeoutMs, TimeUnit.MILLISECONDS);
+                boolean answered = latch.await(completeTimeoutMs, TimeUnit.MILLISECONDS);
                 waitingForCompletion.set(false);
                 if (!answered) {
                     SdkLog.w("7.2", "no completeTransaction after " + completeTimeoutMs
@@ -134,7 +150,9 @@ public final class HostBridge implements CommunicationBehavior {
                 SdkLog.i("7.2", "bank answer reached the card after "
                         + (System.currentTimeMillis() - waitStart) + " ms: approved="
                         + (answer != null && answer.isApproved())
-                        + " rc=" + (answer != null ? answer.getResponseCode() : null));
+                        + " rc=" + (answer != null ? answer.getResponseCode() : null)
+                        + (answer != null && answer.isPinRequired()
+                                ? " PIN required (Single Tap)" : ""));
                 return answer != null ? answer
                         : AuthResult.failed("No completion response provided");
             } catch (InterruptedException e) {
@@ -144,6 +162,29 @@ public final class HostBridge implements CommunicationBehavior {
                 return AuthResult.failed("Interrupted while waiting for completeTransaction");
             }
         });
+    }
+
+    /** Chip and contactless wait for the host app's bank answer; magstripe and manual don't. */
+    static boolean waitsForBank(@Nullable CardType type) {
+        return type == CardType.INSERT || type == CardType.CLSS;
+    }
+
+    /**
+     * The completeTransaction that answered "PIN required", when this is the Single Tap's second
+     * send; else null.
+     */
+    @Nullable
+    private CompleteCallbacks askedForPin() {
+        AuthResult answer = completionAnswer.get();
+        return answer != null && answer.isPinRequired() ? completeCallbacks.get() : null;
+    }
+
+    /** Ready for one completeTransaction: a new latch, no answer and no callbacks yet. */
+    private void armCompletion() {
+        completionAnswer.set(null);
+        completeCallbacks.set(null);
+        completionLatch = new CountDownLatch(1);
+        waitingForCompletion.set(true);
     }
 
     /**
@@ -161,8 +202,8 @@ public final class HostBridge implements CommunicationBehavior {
     }
 
     /**
-     * Supplies the host response to a paused chip transaction. Returns {@code false} if this
-     * session is not currently waiting for completion.
+     * Supplies the host response to a paused transaction (chip or contactless). Returns
+     * {@code false} if this session is not currently waiting for completion.
      */
     public boolean complete(@NonNull CompleteTransRequest request,
             @NonNull CompleteCallbacks completeCb) {
@@ -175,10 +216,10 @@ public final class HostBridge implements CommunicationBehavior {
         return true;
     }
 
-    /** Unblocks any waiting chip session cleanly on cancellation or client crash. */
+    /** Unblocks any waiting session cleanly on cancellation or client crash. */
     public void cancelPendingCompletion(@NonNull String reason) {
         if (waitingForCompletion.compareAndSet(true, false)) {
-            SdkLog.w("9.0", "chip completion abandoned: " + reason);
+            SdkLog.w("9.0", "completion abandoned: " + reason);
             completionAnswer.compareAndSet(null, AuthResult.declined("17", reason));
             completionLatch.countDown();
         }

@@ -8,6 +8,7 @@ import static org.junit.Assert.assertTrue;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import com.emvenhance.core.card.EntryMethod;
+import com.emvenhance.core.emv.EmvTransResult;
 import com.emvenhance.core.emv.EmvTransactionResult;
 import com.emvenhance.core.host.AuthResult;
 import com.emvenhance.core.transaction.TransactionConfig;
@@ -44,24 +45,111 @@ public class HostBridgeTest {
         }.closesAtHost());
     }
 
+    /** Mutation check: make magstripe or manual wait for completeTransaction and this fails. */
     @Test
-    public void contactlessCompletesImmediatelyWithoutWaitingForCompleteTransaction() {
+    public void magstripeAndManualCompleteImmediatelyWithoutWaitingForCompleteTransaction() {
+        for (EntryMethod method : new EntryMethod[] {EntryMethod.MAGNETIC, EntryMethod.MANUAL}) {
+            RecordingCallbacks callbacks = new RecordingCallbacks();
+            HostBridge session = new HostBridge(callbacks, 5_000L);
+
+            AuthResult auth = session.connectToHost(configWithEntry(method)).blockingGet();
+
+            // "00" for the kernel only: the bank's answer is the acceptance app's.
+            assertTrue(method.name(), auth.isApproved());
+            assertTrue(method.name(), auth.isHandedToHost());
+            assertEquals("00", auth.getResponseCode());
+            assertEquals(null, auth.getArpc());
+            assertEquals(null, auth.getIssuerScript());
+            assertFalse(method.name(), session.isWaitingForCompletion());
+            assertNotNull(callbacks.startSuccess.get());
+            assertEquals(method == EntryMethod.MAGNETIC ? CardType.MAG : CardType.KEY_ENTRY,
+                    callbacks.startSuccess.get().getCardType());
+            assertTrue(callbacks.uiDismissCount.get() >= 1);
+        }
+    }
+
+    /** Mutation check: let a tap release at once again (wait for INSERT only) and this fails. */
+    @Test
+    public void contactlessPausesUntilCompleteTransactionLikeChip() throws Exception {
         RecordingCallbacks callbacks = new RecordingCallbacks();
         HostBridge session = new HostBridge(callbacks, 5_000L);
+        ExecutorService bg = Executors.newSingleThreadExecutor();
+        try {
+            Future<AuthResult> online = bg.submit(() -> session.connectToHost(
+                    configWithEntry(EntryMethod.CONTACTLESS)).blockingGet());
+            assertTrue(callbacks.startLatch.await(2, TimeUnit.SECONDS));
+            assertEquals(CardType.CLSS, callbacks.startSuccess.get().getCardType());
+            assertTrue(session.isWaitingForCompletion());
 
-        TransactionConfig clssConfig = configWithEntry(EntryMethod.CONTACTLESS);
-        AuthResult auth = session.connectToHost(clssConfig).blockingGet();
+            CompleteTransRequest req = new CompleteTransRequest();
+            req.setOnlineAuthResult(CompleteTransRequest.ONLINE_AUTH_APPROVED);
+            req.setResponseCode("00");
+            RecordingComplete done = new RecordingComplete();
+            assertTrue(session.complete(req, done));
 
-        // "00" for the kernel only: the bank's answer is the acceptance app's.
-        assertTrue(auth.isApproved());
-        assertTrue(auth.isHandedToHost());
-        assertEquals("00", auth.getResponseCode());
-        assertEquals(null, auth.getArpc());
-        assertEquals(null, auth.getIssuerScript());
-        assertFalse(session.isWaitingForCompletion());
-        assertNotNull(callbacks.startSuccess.get());
-        assertEquals(CardType.CLSS, callbacks.startSuccess.get().getCardType());
-        assertTrue(callbacks.uiDismissCount.get() >= 1);
+            AuthResult answer = online.get(2, TimeUnit.SECONDS);
+            assertTrue(answer.isApproved());
+            assertFalse("a tap's answer is the bank's now", answer.isHandedToHost());
+
+            session.onTransactionStep(TransactionStepEvent.of(TransactionStep.APPROVED));
+            session.onTransactionStep(TransactionStepEvent.of(TransactionStep.COMPLETED));
+            assertEquals(ResultCode.SUCCESS, done.success.get().getResultCode());
+        } finally {
+            bg.shutdownNow();
+        }
+    }
+
+    /**
+     * Single Tap in the host app's sale: "PIN required" in completeTransaction, the kernel sends
+     * the same sale again with the PIN, and that send is the answer to that completeTransaction;
+     * the final answer is a second completeTransaction. Mutation checks: send the PIN round
+     * through startTransaction's callback, or don't wait again, and this fails.
+     */
+    @Test
+    public void singleTapAnswersThePinRequestWithThePinBlockThenWaitsForTheFinalAnswer()
+            throws Exception {
+        RecordingCallbacks callbacks = new RecordingCallbacks();
+        HostBridge session = new HostBridge(callbacks, 5_000L);
+        TransactionConfig tap = configWithEntry(EntryMethod.CONTACTLESS);
+        ExecutorService bg = Executors.newSingleThreadExecutor();
+        try {
+            Future<AuthResult> first = bg.submit(() -> session.connectToHost(tap).blockingGet());
+            assertTrue(callbacks.startLatch.await(2, TimeUnit.SECONDS));
+            assertTrue(session.isWaitingForCompletion());
+
+            CompleteTransRequest pin = new CompleteTransRequest();
+            pin.setOnlineAuthResult(CompleteTransRequest.ONLINE_AUTH_PIN_REQUIRED);
+            RecordingComplete askedForPin = new RecordingComplete();
+            assertTrue(session.complete(pin, askedForPin));
+            assertTrue(first.get(2, TimeUnit.SECONDS).isPinRequired());
+            assertEquals(0, askedForPin.calls.get());
+
+            Future<AuthResult> second = bg.submit(() -> session.connectToHost(
+                    tap.withOnlinePinBlock("0123456789ABCDEF")).blockingGet());
+            assertTrue(askedForPin.latch.await(2, TimeUnit.SECONDS));
+            TransResponse withPin = askedForPin.success.get();
+            assertNotNull(withPin);
+            assertEquals("0123456789ABCDEF", withPin.getPinBlock());
+            assertEquals(EmvTransResult.EMV_ONLINE_REQUEST, withPin.getEmvResult());
+            assertEquals("startTransaction is answered once", 1, callbacks.startCount.get());
+            assertTrue(session.isWaitingForCompletion());
+
+            CompleteTransRequest approved = new CompleteTransRequest();
+            approved.setOnlineAuthResult(CompleteTransRequest.ONLINE_AUTH_APPROVED);
+            approved.setResponseCode("00");
+            RecordingComplete finalAnswer = new RecordingComplete();
+            assertTrue(session.complete(approved, finalAnswer));
+            assertTrue(second.get(2, TimeUnit.SECONDS).isApproved());
+
+            session.onTransactionStep(TransactionStepEvent.of(TransactionStep.APPROVED));
+            session.onTransactionStep(TransactionStepEvent.of(TransactionStep.COMPLETED));
+
+            assertEquals(ResultCode.SUCCESS, finalAnswer.success.get().getResultCode());
+            assertEquals(1, finalAnswer.calls.get());
+            assertEquals("one call, one answer", 1, askedForPin.calls.get());
+        } finally {
+            bg.shutdownNow();
+        }
     }
 
     @Test
@@ -284,6 +372,7 @@ public class HostBridgeTest {
     private static final class RecordingCallbacks implements HostBridge.Callbacks {
         final CountDownLatch startLatch = new CountDownLatch(1);
         final AtomicReference<TransResponse> startSuccess = new AtomicReference<>();
+        final AtomicInteger startCount = new AtomicInteger();
         final AtomicReference<BaseResponse> startFailure = new AtomicReference<>();
         final AtomicInteger uiDismissCount = new AtomicInteger();
 
@@ -293,6 +382,7 @@ public class HostBridgeTest {
 
         @Override
         public void onStartSuccess(@NonNull TransResponse response) {
+            startCount.incrementAndGet();
             startSuccess.set(response);
             startLatch.countDown();
         }
@@ -306,6 +396,25 @@ public class HostBridgeTest {
         @Override
         public void onUiDismiss() {
             uiDismissCount.incrementAndGet();
+        }
+    }
+
+    private static final class RecordingComplete implements HostBridge.CompleteCallbacks {
+        final CountDownLatch latch = new CountDownLatch(1);
+        final AtomicInteger calls = new AtomicInteger();
+        final AtomicReference<TransResponse> success = new AtomicReference<>();
+
+        @Override
+        public void onCompleteSuccess(@NonNull TransResponse response) {
+            calls.incrementAndGet();
+            success.set(response);
+            latch.countDown();
+        }
+
+        @Override
+        public void onCompleteFailure(@NonNull BaseResponse error) {
+            calls.incrementAndGet();
+            latch.countDown();
         }
     }
 }

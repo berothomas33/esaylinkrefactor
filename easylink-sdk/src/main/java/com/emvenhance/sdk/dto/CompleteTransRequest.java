@@ -6,8 +6,8 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
 /**
- * Host authorization response passed to {@code completeTransaction} to execute 2nd GENERATE AC
- * and issuer scripts on an inserted chip card.
+ * Host authorization response passed to {@code completeTransaction}: the bank's answer for an
+ * inserted chip card (2nd GENERATE AC and issuer scripts) or a tap.
  * Mirrors EasyLink's {@code CompleteTransRequest} used by {@code momkn_card_acceptance}.
  */
 public final class CompleteTransRequest implements Parcelable {
@@ -18,6 +18,13 @@ public final class CompleteTransRequest implements Parcelable {
     public static final String ONLINE_AUTH_DENIED = "1";
     /** Unable to go online / host timeout. */
     public static final String ONLINE_AUTH_FAILED = "2";
+    /**
+     * The bank wants the PIN for a tap that went online without one (Single Tap). The sale goes
+     * again with the PIN, in the same transaction and with no second tap: the PIN block comes back
+     * as the answer to this {@code completeTransaction}, then the final answer is a new
+     * {@code completeTransaction}. For a chip card it ends as a decline.
+     */
+    public static final String ONLINE_AUTH_PIN_REQUIRED = "3";
 
     @Nullable
     private String field55;
@@ -91,7 +98,10 @@ public final class CompleteTransRequest implements Parcelable {
         return onlineAuthResult;
     }
 
-    /** {@code "00"} / tag 8A approved, {@code "1"} declined, or {@code "2"} failed/timeout. */
+    /**
+     * {@code "00"} / tag 8A approved, {@code "1"} declined, {@code "2"} failed/timeout, or
+     * {@code "3"} PIN required (Single Tap).
+     */
     public void setOnlineAuthResult(@Nullable String onlineAuthResult) {
         this.onlineAuthResult = onlineAuthResult;
     }

@@ -178,6 +178,8 @@ public final class SdkMapper {
      * <ul>
      *   <li>onlineAuthResult FAILED: failed (the bank didn't answer).</li>
      *   <li>onlineAuthResult DENIED: declined, never read as an approval.</li>
+     *   <li>onlineAuthResult PIN_REQUIRED: {@link AuthResult#pinRequired} (Single Tap), whatever
+     *       the response code.</li>
      *   <li>Otherwise the response code decides, as in {@link HostAnswer}; an empty code counts as
      *       "00" only when onlineAuthResult says APPROVED.</li>
      *   <li>ARPC and scripts: from field55 (the bank's chip data) as :network reads chipData;
@@ -193,6 +195,11 @@ public final class SdkMapper {
         if (CompleteTransRequest.ONLINE_AUTH_FAILED.equals(onlineResult)) {
             SdkLog.i("7.1", "completeTransaction read as FAILED: onlineAuthResult=" + onlineResult);
             return AuthResult.failed("Online authorization timed out or failed");
+        }
+        if (CompleteTransRequest.ONLINE_AUTH_PIN_REQUIRED.equals(onlineResult)) {
+            SdkLog.i("7.1", "completeTransaction read as PIN REQUIRED (Single Tap): responseCode="
+                    + respCode);
+            return AuthResult.pinRequired(respCode, "PIN required by the host");
         }
 
         String field55 = request.getField55();
