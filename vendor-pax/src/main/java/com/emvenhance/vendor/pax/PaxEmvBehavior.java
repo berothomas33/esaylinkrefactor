@@ -254,8 +254,13 @@ public class PaxEmvBehavior extends AbstractEmvBehavior
         }
     }
 
-    /** Manual / swipe: no kernel, the bank's answer is the outcome. */
+    /**
+     * Manual / swipe: no kernel, the bank's answer is the outcome. The readers close first, as
+     * after a chip or a tap: the tracks (or the typed PAN) are already in memory, and the outcome
+     * is reported only once the card is done.
+     */
     private void finishNonEmv(CardPresence card) {
+        PaxReaders.close(true);
         AuthResult answer = bankAnswer();
         if (answer != null && answer.isApproved()) {
             String msg = card.isManual() ? "MANUAL ONLINE APPROVED" : "MAG ONLINE APPROVED";
