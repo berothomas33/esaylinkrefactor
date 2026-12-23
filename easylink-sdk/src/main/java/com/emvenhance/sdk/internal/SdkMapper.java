@@ -188,6 +188,11 @@ public final class SdkMapper {
      */
     @NonNull
     public static AuthResult toAuthResult(@NonNull CompleteTransRequest request) {
+        // TODO CRITICAL (BACKLOG C.1, 23/12): card acceptance writes the bank's tag 8A over
+        //  responseCode AND onlineAuthResult. If its Tlv2Map gives 8A as hex ("3030" for "00"),
+        //  an approval is read here as a decline -> AAC -> 709 -> card acceptance reverses a sale
+        //  the bank approved. Check the "response Tag 8A" log line; then decide: card acceptance
+        //  drops the override, or this method reads a 4-hex-digit ASCII code.
         String onlineResult = trimmed(request.getOnlineAuthResult());
         String respCode = trimmed(request.getResponseCode());
         String authCode = trimmed(request.getAuthCode());
