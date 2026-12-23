@@ -48,9 +48,10 @@ ext {
     MTOKEN_TEMP = project.findProperty('MTOKEN_TEMP') ?: '"CHANGE_ME"'
 
     // --- The SDK AAR for momkn_card_acceptance (gradle/publish-libraries.gradle,
-    // gradle/bundle-sdk-aar.gradle, ./build-emv-aar.sh) ---------------------------------------
+    // gradle/bundle-sdk-aar.gradle, ./buildAar) ----------------------------------------------
     sdkGroup = 'com.emvenhance'
-    sdkVersion = project.findProperty('sdkVersion') ?: '1.0.7'
+    // Single source of truth is gradle.properties (sdkVersion=...); override via -PsdkVersion=<ver>.
+    sdkVersion = project.property('sdkVersion')
     sdkRepoDir = project.findProperty('sdkRepoDir')
             ?: new File("${rootDir}/../maven-repo").absolutePath
 

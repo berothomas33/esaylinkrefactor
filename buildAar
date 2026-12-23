@@ -1,0 +1,132 @@
+#!/usr/bin/env bash
+# Builds the single self-contained EMV SDK AAR (:easylink-sdk, :core, :vendor-pax and the PAX libs)
+# into ./dist. Run `./buildAar --help` for full usage and details.
+set -euo pipefail
+
+SDK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+DIST="$SDK_DIR/dist"
+PROPS="$SDK_DIR/gradle.properties"
+
+read_version() {
+  tr -d '\r' < "$PROPS" | awk '/^[[:space:]]*sdkVersion[[:space:]]*=/{sub(/^[^=]*=/, ""); gsub(/^[[:space:]]+|[[:space:]]+$/, ""); v=$0} END{print v}'
+}
+
+show_help() {
+  local current_ver
+  current_ver="$(read_version 2>/dev/null || true)"
+  cat <<EOF
+buildAar - Build the self-contained EMV SDK AAR into ./dist
+
+Description:
+  Runs Gradle's bundleSdkAar task to merge :easylink-sdk, :core, :vendor-pax,
+  and the PAX library modules into a single self-contained AAR, then copies
+  the AAR and its host dependencies snippet into ./dist.
+
+Usage:
+  ./buildAar                  Build using sdkVersion from gradle.properties${current_ver:+ (currently $current_ver)}
+  ./buildAar -v 1.0.5         Set sdkVersion=1.0.5 in gradle.properties and build it
+  ./buildAar --clean          Run 'gradle clean' before bundling
+  ./buildAar --help           Show this help message
+
+Options:
+  -v, --version <ver>   Update sdkVersion in gradle.properties and build that version.
+                        Persists so subsequent ./buildAar and ./gradlew runs use it.
+      --clean           Run Gradle clean before bundleSdkAar.
+  -h, --help            Show this help message and exit.
+
+Versioning:
+  Single source of truth: gradle.properties (sdkVersion=...).
+  Change it either by editing gradle.properties directly or via ./buildAar -v <ver>.
+
+Outputs:
+  ./dist/emvenhance-sdk-<version>.aar
+  ./dist/emvenhance-sdk-<version>-dependencies.gradle
+  ./build/sdk-aar/  (intermediate Gradle output; cleared each run for a fresh merge)
+
+Notes:
+  - Requires JDK 17 (auto-detected on macOS if JAVA_HOME is not already JDK 17).
+  - Can be invoked from any directory; paths resolve relative to the script.
+EOF
+}
+
+VERSION=""
+CLEAN=0
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    -v|--version)
+      if [[ $# -lt 2 || -z "$2" || "$2" == -* ]]; then
+        echo "ERROR: $1 requires a version argument (e.g., ./buildAar -v 1.0.5)" >&2
+        exit 1
+      fi
+      VERSION="$2"; shift 2 ;;
+    --clean)   CLEAN=1; shift ;;
+    -h|--help) show_help; exit 0 ;;
+    *) echo "Unknown option: $1 (try ./buildAar --help)" >&2; exit 1 ;;
+  esac
+done
+
+if [[ -n "$VERSION" ]]; then
+  TMP_PROPS="$(mktemp "${PROPS}.XXXXXX")"
+  trap 'rm -f "$TMP_PROPS"' EXIT
+  awk -v ver="$VERSION" '
+    BEGIN { updated = 0 }
+    /^[[:space:]]*sdkVersion[[:space:]]*=/ {
+      cr = (sub(/\r$/, "")) ? "\r" : ""
+      print "sdkVersion=" ver cr
+      updated = 1
+      next
+    }
+    { print }
+    END {
+      if (!updated) print "sdkVersion=" ver
+    }
+  ' "$PROPS" > "$TMP_PROPS"
+  cp "$TMP_PROPS" "$PROPS"
+  rm -f "$TMP_PROPS"
+  trap - EXIT
+  echo "==> Updated $PROPS: sdkVersion=$VERSION"
+else
+  VERSION="$(read_version)"
+  if [[ -z "$VERSION" ]]; then
+    echo "ERROR: sdkVersion not found in $PROPS" >&2
+    exit 1
+  fi
+fi
+
+# AGP 8.2 needs JDK 17. Pick it up automatically on macOS if JAVA_HOME isn't already 17.
+if ! "${JAVA_HOME:-/usr}/bin/java" -version 2>&1 | grep -q 'version "17'; then
+  if JH=$(/usr/libexec/java_home -v 17 2>/dev/null); then
+    export JAVA_HOME="$JH"
+  elif [[ -d "/Applications/Android Studio.app/Contents/jbr/Contents/Home" ]]; then
+    export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"
+  fi
+fi
+echo "==> JAVA_HOME=${JAVA_HOME:-<system default>}"
+
+cd "$SDK_DIR"
+chmod +x ./gradlew
+
+# bundleSdkAar declares outputs but no inputs, so Gradle marks it UP-TO-DATE whenever the output
+# dir is untouched — even after module code changed. Removing it forces a fresh merge.
+rm -rf "$SDK_DIR/build/sdk-aar"
+
+TASKS=()
+[[ $CLEAN -eq 1 ]] && TASKS+=(clean)
+TASKS+=(bundleSdkAar)
+
+echo "==> ./gradlew ${TASKS[*]} -PsdkVersion=$VERSION"
+./gradlew "${TASKS[@]}" -PsdkVersion="$VERSION"
+
+OUT="$SDK_DIR/build/sdk-aar"
+AAR="$OUT/emvenhance-sdk-$VERSION.aar"
+DEPS="$OUT/emvenhance-sdk-$VERSION-dependencies.gradle"
+[[ -f "$AAR" ]] || { echo "ERROR: $AAR was not produced" >&2; exit 1; }
+
+mkdir -p "$DIST"
+cp -f "$AAR" "$DEPS" "$DIST/"
+
+echo
+echo "SUCCESS: AAR built at $DIST/$(basename "$AAR") ($(du -h "$AAR" | cut -f1))"
+echo "==> Build output: $AAR"
+echo "==> Dependencies: $DIST/$(basename "$DEPS")"
