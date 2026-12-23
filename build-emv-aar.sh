@@ -56,5 +56,6 @@ mkdir -p "$DIST"
 cp -f "$AAR" "$DEPS" "$DIST/"
 
 echo
-echo "==> $DIST/$(basename "$AAR") ($(du -h "$AAR" | cut -f1))"
-echo "==> $DIST/$(basename "$DEPS")"
+echo "SUCCESS: AAR built at $DIST/$(basename "$AAR") ($(du -h "$AAR" | cut -f1))"
+echo "==> Build output: $AAR"
+echo "==> Dependencies: $DIST/$(basename "$DEPS")"
