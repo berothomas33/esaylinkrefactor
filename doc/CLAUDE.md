@@ -576,6 +576,10 @@ when a cancelled search is still stopping; `MainActivity` status after a sale.
 
 ## 11. Open
 
+- **⚠ CRITICAL (23/12), BACKLOG C.1:** card acceptance writes the bank's tag 8A over
+  `responseCode` and `onlineAuthResult` in `completeTransaction`; if it is hex (`3030`), the SDK
+  reads an approval as a decline and card acceptance reverses it. Check the `Tag 8A` log line
+  first. C.2–C.7: the rest of the SDK-in-card-acceptance list.
 - Device form on `transactionOwnsSteps` (§10): everything but the chip sale and #11.
 - Online PIN keys (Flows §4): source index 0 = a clear write (PAX demo: "write plainTex TDK"),
   no TLK needed — confirm on the device (form rows 4, 5) or with PAX, and whether a production

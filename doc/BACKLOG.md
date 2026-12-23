@@ -12,6 +12,26 @@ to prove it. Nothing here is fixed yet. Read with `CLAUDE.md` (rules, §11 open 
 - One experiment = one commit. Show the native call order for EMV fixes. Device-test after.
 
 
+## ⚠ CRITICAL — the SDK AAR inside card acceptance (2026-12-23, nosale at `48ae528`)
+
+Found by reading card acceptance's `SaleActivity` (pasted by Ebram, 23/12) against the SDK on
+`transactionStepObserver_rki_pinpad_sdk_nosale`. Not device-tested; card acceptance not built here.
+
+| # | Sev | Where | What |
+|---|---|---|---|
+| **C.1** | **H — CRITICAL** | card acceptance `SaleActivity.completeAndPrintSaleTransaction` (the `8A` block) → our `SdkMapper.toAuthResult` (`:190`) → `HostAnswer.of` | **An approved sale can be read as declined and reversed.** When the bank's `chipData` has tag 8A, card acceptance writes its value over **both** `responseCode` and `onlineAuthResult` (`setOnlineAuthResult(respCode)`; that field takes only "00" / "1" / "2" / "3"). If `Tlv2Map` returns the value as hex (8A "00" = `3030`), `HostAnswer` sees a code that is not all zeros → **declined** → the card gives AAC → `completeTransaction` answers 709 → card acceptance sees `saleResponse == 0` and **reverses a sale the bank approved**. Checked with javac against the real `SdkMapper` (23/12): `rc=00 oar=00` → APPROVED; `rc=3030 oar=3030` → DECLINED; `rc=51 oar=1` → DECLINED; `oar=2` → FAILED. **First check:** the log line `response Tag 8A : …` on a sale with chip data (`00` = fine, `3030` = the bug). **Fix, to decide:** (a) card acceptance drops the 8A override (the bank's `responseCode` is already there), or (b) the SDK reads a 4-hex-digit ASCII code (`3030` → `00`) and ignores an `onlineAuthResult` it doesn't know. |
+| C.2 | H | card acceptance `SaleActivity` (90 branch) → `SdkMapper.toTransactionConfig:52` | Its Single Tap still starts a new transaction with "03" → refused 702 since `9f8e4a2` → it reverses. The SDK's way since `48ae528`: `completeTransaction(onlineAuthResult = "3")` in the same sale, then the "ST" sale, then the final `completeTransaction`. A ready `SaleActivity` was handed over (23/12, scratch, outside the repo). |
+| C.3 | H | card acceptance completes only `INSERT && App.canWriteIssuerScript()`; `HostBridge.waitsForBank:168` | Since `48ae528` a tap (CLSS) waits for `completeTransaction` like a chip. Not completed → the transaction thread waits up to 85 s, the next sale gets 705. A chip without `canWriteIssuerScript` waits too. |
+| C.4 | M | card acceptance `SaleViewModel` LiveData; each `callSaleProcess` adds observers | If `saleResponseFailed` is a plain (sticky) `MutableLiveData`, the "ST" resend's new observer gets the old 90 at once → a wrong final `completeTransaction` while the "ST" sale is in flight. Fine if it is a `SingleLiveEvent`. Unverified (ViewModel not seen). |
+| C.5 | M | `EmvTerminalClient.deliverTxSuccess:381` | Our callbacks run on the SDK's transaction thread, not main. card acceptance's `NetworkChecker.checkConnectionAndPrompt` runs inside `onSuccess` before its `mainHandler.post`: a dialog there could crash. Unverified (`NetworkChecker` not seen). |
+| C.6 | M | `HostBridge` wait (85 s) vs card acceptance's TIME_OUT retries (×2) | The 85 s include card acceptance's retries; a late `completeTransaction` gets 708 → card acceptance reverses, even if the bank approved. Safe, but slow banks lose sales. |
+| C.7 | M | `HostBridge.onTransactionEnded:248` | The "3" call's callback is called twice: once with the PIN block (`EMV_ONLINE_REQUEST`), and again if the sale ends before the final `completeTransaction`. The host app must act on the first only. |
+
+Kept as decided (23/12): the transaction thread blocks until the answer (success, failure or
+the 85 s); the main thread stays free. The Single Tap flag `tx.singleTapPinEntered` is reset by
+`onTerminalInitialization` (`PaxEmvBehavior:92`) at every sale; a second "PIN required" declines.
+
+
 ## Status on `transactionOwnsSteps-oct27` (2026-10-28, code at `9a590d4`)
 
 `transactionOwnsSteps` holds the code before 27/10 (`30cd5aa`); its own BACKLOG says what differs.
