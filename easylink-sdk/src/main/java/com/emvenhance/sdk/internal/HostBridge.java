@@ -101,73 +101,79 @@ public final class HostBridge implements CommunicationBehavior {
     public Single<AuthResult> connectToHost(TransactionConfig config) {
         return Single.fromCallable(() -> {
             TransResponse response = SdkMapper.toTransResponse(config);
-            CompleteCallbacks askedForPin = askedForPin();
+            CompleteCallbacks askedForPin = askedForPin();   // read before openWait (it reads last)
             lastStartResponse.set(response);
             boolean waitsForBank = askedForPin != null || waitsForBank(response.getCardType());
             // Opened before the card data goes out: the host app may answer at once.
             Completion completion = waitsForBank ? openWait() : null;
-
-            SdkLog.i("5.1", "card data for the host app: cardType=" + response.getCardType()
-                    + " pan=" + EasyLog.pan(response.getPan())
-                    + " expDate=" + EasyLog.has(response.getExpDate())
-                    + " track2=" + EasyLog.has(response.getTrack2())
-                    + " field55=" + EasyLog.len(response.getCardData())
-                    + " tags=" + (response.getValuesOfTagList() != null
-                            ? response.getValuesOfTagList().size() : 0)
-                    + " aid=" + response.getAid()
-                    + " app=" + response.getEmvAppLabel()
-                    + " cvm=" + response.getPinEnterMode()
-                    + " pinBlock=" + EasyLog.has(response.getPinBlock())
-                    + " emvResult=" + response.getEmvResult()
-                    + " tvr=" + response.getTvr() + " tsi=" + response.getTsi());
-            if (askedForPin != null) {
-                // Single Tap: the same sale again with the PIN. It answers the completeTransaction
-                // that asked for the PIN; startTransaction's callback was answered once already.
-                SdkLog.i("5.1", "Single Tap: the sale again with the PIN, as the answer to the"
-                        + " completeTransaction that asked for it");
-                response.setEmvResult(EmvTransResult.EMV_ONLINE_REQUEST);
-                askedForPin.onCompleteSuccess(response);
-            } else {
-                deliverStartSuccess(response);
-            }
-
-            if (!waitsForBank) {
-                SdkLog.i("7.4", response.getCardType()
-                        + ": no completeTransaction expected, the terminal is released now;"
-                        + " the card's APPROVED is the terminal's, the bank's answer is the host app's");
-                // Magstripe / manual: no kernel waits for the bank, so the terminal is released
-                // now. Not a bank approval: the sale needs an online result to finish.
-                return AuthResult.handedToHost(
-                        "Card data handed to the host app; the bank's answer is the host app's");
-            }
-
-            SdkLog.i("6.0", response.getCardType() + ": waiting up to " + completeTimeoutMs
-                    + " ms for the host app's bank answer (completeTransaction)");
-            long waitStart = System.currentTimeMillis();
-            try {
-                boolean answered = completion.done.await(completeTimeoutMs, TimeUnit.MILLISECONDS);
-                waiting.compareAndSet(completion, null);
-                if (!answered) {
-                    SdkLog.w("7.2", "no completeTransaction after " + completeTimeoutMs
-                            + " ms: the card gets 'online failed'");
-                    return AuthResult.failed("Timed out waiting for completeTransaction");
-                }
-                AuthResult answer = completion.answer;
-                SdkLog.i("7.2", "bank answer reached the card after "
-                        + (System.currentTimeMillis() - waitStart) + " ms: approved="
-                        + (answer != null && answer.isApproved())
-                        + " rc=" + (answer != null ? answer.getResponseCode() : null)
-                        + (answer != null && answer.isPinRequired()
-                                ? " PIN required (Single Tap)" : ""));
-                return answer != null ? answer
-                        : AuthResult.failed("No completion response provided");
-            } catch (InterruptedException e) {
-                waiting.compareAndSet(completion, null);
-                Thread.currentThread().interrupt();
-                SdkLog.w("7.2", "interrupted while waiting for completeTransaction");
-                return AuthResult.failed("Interrupted while waiting for completeTransaction");
-            }
+            logCardData(response);
+            handOver(response, askedForPin);
+            return completion != null ? awaitAnswer(completion, response.getCardType())
+                    : handedToHost(response.getCardType());
         });
+    }
+
+    /** startTransaction's onSuccess; on Single Tap's resend, the call that asked for the PIN. */
+    private void handOver(TransResponse response, @Nullable CompleteCallbacks askedForPin) {
+        if (askedForPin == null) {
+            deliverStartSuccess(response);
+            return;
+        }
+        SdkLog.i("5.1", "Single Tap: the sale again with the PIN, as the answer to the"
+                + " completeTransaction that asked for it");
+        response.setEmvResult(EmvTransResult.EMV_ONLINE_REQUEST);
+        askedForPin.onCompleteSuccess(response);
+    }
+
+    /** Magstripe / manual: no kernel waits for the bank. Not a bank approval. */
+    private static AuthResult handedToHost(@Nullable CardType type) {
+        SdkLog.i("7.4", type + ": no completeTransaction expected, the terminal is released now;"
+                + " the card's APPROVED is the terminal's, the bank's answer is the host app's");
+        return AuthResult.handedToHost(
+                "Card data handed to the host app; the bank's answer is the host app's");
+    }
+
+    /** complete(), a cancel or the limit, whichever comes first; then nothing waits. */
+    private AuthResult awaitAnswer(Completion completion, @Nullable CardType type) {
+        SdkLog.i("6.0", type + ": waiting up to " + completeTimeoutMs
+                + " ms for the host app's bank answer (completeTransaction)");
+        long waitStart = System.currentTimeMillis();
+        try {
+            boolean answered = completion.done.await(completeTimeoutMs, TimeUnit.MILLISECONDS);
+            waiting.compareAndSet(completion, null);
+            if (!answered) {
+                SdkLog.w("7.2", "no completeTransaction after " + completeTimeoutMs
+                        + " ms: the card gets 'online failed'");
+                return AuthResult.failed("Timed out waiting for completeTransaction");
+            }
+        } catch (InterruptedException e) {
+            waiting.compareAndSet(completion, null);
+            Thread.currentThread().interrupt();
+            SdkLog.w("7.2", "interrupted while waiting for completeTransaction");
+            return AuthResult.failed("Interrupted while waiting for completeTransaction");
+        }
+        AuthResult answer = completion.answer;   // set before countDown, by complete() or a cancel
+        SdkLog.i("7.2", "bank answer reached the card after "
+                + (System.currentTimeMillis() - waitStart) + " ms: approved=" + answer.isApproved()
+                + " rc=" + answer.getResponseCode()
+                + (answer.isPinRequired() ? " PIN required (Single Tap)" : ""));
+        return answer;
+    }
+
+    private static void logCardData(TransResponse response) {
+        SdkLog.i("5.1", "card data for the host app: cardType=" + response.getCardType()
+                + " pan=" + EasyLog.pan(response.getPan())
+                + " expDate=" + EasyLog.has(response.getExpDate())
+                + " track2=" + EasyLog.has(response.getTrack2())
+                + " field55=" + EasyLog.len(response.getCardData())
+                + " tags=" + (response.getValuesOfTagList() != null
+                        ? response.getValuesOfTagList().size() : 0)
+                + " aid=" + response.getAid()
+                + " app=" + response.getEmvAppLabel()
+                + " cvm=" + response.getPinEnterMode()
+                + " pinBlock=" + EasyLog.has(response.getPinBlock())
+                + " emvResult=" + response.getEmvResult()
+                + " tvr=" + response.getTvr() + " tsi=" + response.getTsi());
     }
 
     /** Chip and contactless wait for the host app's bank answer; magstripe and manual don't. */
