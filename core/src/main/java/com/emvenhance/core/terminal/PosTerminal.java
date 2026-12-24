@@ -9,6 +9,7 @@ import com.emvenhance.core.transaction.TransactionStep;
 import com.emvenhance.core.transaction.TransactionStepEvent;
 import com.emvenhance.core.host.AuthResult;
 import com.emvenhance.core.host.CommunicationBehavior;
+import com.emvenhance.core.host.HostClosing;
 import com.emvenhance.core.host.MasterKey;
 import com.emvenhance.core.host.PrinterBehavior;
 import com.emvenhance.core.host.TerminalKeys;
@@ -83,7 +84,7 @@ public abstract class PosTerminal {
         EasyLog.i("5.0", "CORE", tx + " online: request " + sent.getAsyncRequestId()
                 + (pinRequired != null ? " (Single Tap resend, with the PIN)" : "")
                 + " -> " + activeComm.getClass().getSimpleName()
-                + " closesAtHost=" + activeComm.closesAtHost()
+                + " closing=" + (transaction != null ? transaction.closingName() : "none")
                 + " iccData=" + EasyLog.len(sent.getIccData())
                 + " pan=" + EasyLog.pan(sent.getPan())
                 + " pinBlock=" + EasyLog.has(sent.getOnlinePinBlock()));
@@ -158,18 +159,28 @@ public abstract class PosTerminal {
     }
 
     public Transaction startTransaction(TransactionConfig config) {
-        return startTransaction(config, null);
+        return startTransaction(config, null, null);
+    }
+
+    /**
+     * Starts a transaction with its own way to the bank and nothing closed at the host: the SDK,
+     * whose host app talks to the bank and sends its own confirmation / reversal.
+     */
+    public Transaction startTransaction(TransactionConfig config,
+            @Nullable CommunicationBehavior communicationOverride) {
+        return startTransaction(config, communicationOverride, null);
     }
 
     /**
      * Starts a transaction with an optional per-transaction {@link CommunicationBehavior} override
-     * (used by the in-process SDK, whose caller talks to the bank itself, while keeping a single
-     * terminal owner and busy lock).
+     * and an optional {@link HostClosing}: with one, the terminal acknowledges / reverses the
+     * requests the host approved (the demo APK's :network); with none, it sends nothing and shows
+     * no closing step. One terminal owner and one busy lock either way.
      */
     public Transaction startTransaction(TransactionConfig config,
-            @Nullable CommunicationBehavior communicationOverride) {
+            @Nullable CommunicationBehavior communicationOverride, @Nullable HostClosing closing) {
         Transaction transaction = new Transaction(config,
-                communicationOverride != null ? communicationOverride : communication);
+                communicationOverride != null ? communicationOverride : communication, closing);
         if (!current.compareAndSet(null, transaction)) {
             EmvLog.d("POS terminal is busy: the previous transaction hasn't finished");
             Transaction running = current.get();
@@ -181,7 +192,8 @@ public abstract class PosTerminal {
                 + " amount=" + config.getAmountMinor()
                 + " mode=" + config.getMode()
                 + " modesMask=0x" + Integer.toHexString(config.getAllowedModesMask())
-                + " host=" + transaction.comm().getClass().getSimpleName());
+                + " host=" + transaction.comm().getClass().getSimpleName()
+                + " closing=" + transaction.closingName());
         transaction.begin();
         return transaction;
     }
@@ -273,6 +285,9 @@ public abstract class PosTerminal {
 
         private final TransactionConfig config;
         private final CommunicationBehavior activeCommunication;
+        // null: nothing is closed at the host by the terminal (the SDK's host app does it).
+        @Nullable
+        private final HostClosing hostClosing;
         // The steps ARE the transaction's state (see decision()): keep every step — a
         // ReplaySubject with no size or time limit. A PublishSubject, or a bounded replay,
         // would forget the decision and the transaction would look like it is still running.
@@ -290,13 +305,20 @@ public abstract class PosTerminal {
          * Nothing is subscribed here: a transaction the busy terminal refuses never begins, so it
          * never gets an observer. Package-private for the tests.
          */
-        Transaction(TransactionConfig config, CommunicationBehavior activeCommunication) {
+        Transaction(TransactionConfig config, CommunicationBehavior activeCommunication,
+                @Nullable HostClosing closing) {
             this.config = config;
             this.activeCommunication = activeCommunication;
+            this.hostClosing = closing;
         }
 
         CommunicationBehavior comm() {
             return activeCommunication;
+        }
+
+        /** For the log: who closes the approved requests at the host, or "none". */
+        String closingName() {
+            return hostClosing != null ? hostClosing.getClass().getSimpleName() : "none";
         }
 
         /** This transaction's number in the process, for the log. */
@@ -481,7 +503,7 @@ public abstract class PosTerminal {
         private void closeLast(TransactionStep closing) {
             OnlineRequest last = online.isEmpty() ? null : online.get(online.size() - 1);
             if (last != null && last.answer != null && last.answer.isApproved()) {
-                if (!activeCommunication.closesAtHost()) {
+                if (hostClosing == null) {
                     noteClosingLeftToCaller(last, closing);
                     return;
                 }
@@ -497,7 +519,7 @@ public abstract class PosTerminal {
          * a new sale started then must not find the terminal busy.
          */
         private void onEnding() {
-            if (activeCommunication.closesAtHost()) {
+            if (hostClosing != null) {
                 for (OnlineRequest request : online) {
                     if (!closed(request) && needsReversal(request)) {
                         closeAtHost(request, TransactionStep.REVERSING);
@@ -589,7 +611,7 @@ public abstract class PosTerminal {
         @Nullable
         private String callHost(TransactionConfig sent, boolean acknowledge) {
             try {
-                (acknowledge ? activeCommunication.acknowledge(sent) : activeCommunication.reverse(sent))
+                (acknowledge ? hostClosing.acknowledge(sent) : hostClosing.reverse(sent))
                         .timeout(closeAtHostTimeoutMs(), TimeUnit.MILLISECONDS)
                         .blockingAwait();
                 return null;

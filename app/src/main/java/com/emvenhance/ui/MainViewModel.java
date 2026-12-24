@@ -6,11 +6,11 @@ import androidx.lifecycle.LiveData;
 import androidx.lifecycle.MutableLiveData;
 import androidx.lifecycle.ViewModel;
 import com.emvenhance.core.card.EntryMethod;
-import com.emvenhance.core.host.CommunicationBehavior;
 import com.emvenhance.core.transaction.TransactionConfig;
 import com.emvenhance.core.transaction.TransactionType;
 import com.emvenhance.core.emv.EmvStepEvent;
 import com.emvenhance.core.terminal.PosTerminal;
+import com.emvenhance.network.SaleCommunicationBehavior;
 import com.emvenhance.core.terminal.TerminalBusyException;
 import com.emvenhance.core.emv.ApduTrace;
 import io.reactivex.rxjava3.android.schedulers.AndroidSchedulers;
@@ -22,7 +22,7 @@ import java.util.concurrent.TimeUnit;
 public class MainViewModel extends ViewModel {
 
     private final PosTerminal terminal;
-    private final CommunicationBehavior bank;
+    private final SaleCommunicationBehavior bank;
     private final CompositeDisposable disposables = new CompositeDisposable();
     private Disposable emvStepsOfTrx = Disposable.disposed();
 
@@ -32,7 +32,7 @@ public class MainViewModel extends ViewModel {
 
     private final MutableLiveData<PosTerminal.Transaction> transaction = new MutableLiveData<>();
 
-    public MainViewModel(@NonNull PosTerminal terminal, @NonNull CommunicationBehavior bank) {
+    public MainViewModel(@NonNull PosTerminal terminal, @NonNull SaleCommunicationBehavior bank) {
         this.terminal = terminal;
         this.bank = bank;
         this.apduTrace = new MutableLiveData<>(terminal.apduTrace().text());
@@ -67,10 +67,11 @@ public class MainViewModel extends ViewModel {
 
     public void acceptCard(TransactionType type, long amountMinor, @Nullable String referenceNumber) {
         try {
-            // The terminal has no bank of its own: this sale brings the app's (:network).
+            // The terminal has no bank of its own: this sale brings the app's (:network), which
+            // also acknowledges / reverses at the host what the host approved.
             TransactionConfig config = new TransactionConfig(type, amountMinor, EntryMethod.ANY)
                     .withReferenceNumber(referenceNumber);
-            PosTerminal.Transaction trx = terminal.startTransaction(config, bank);
+            PosTerminal.Transaction trx = terminal.startTransaction(config, bank, bank);
             transaction.setValue(trx);
             listenToEmvStepsOf(trx);
         } catch (TerminalBusyException busy) {

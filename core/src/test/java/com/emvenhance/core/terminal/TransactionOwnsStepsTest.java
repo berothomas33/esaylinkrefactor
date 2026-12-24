@@ -39,7 +39,7 @@ public class TransactionOwnsStepsTest {
     /** Mutation check: subscribe in the constructor again and this fails. */
     @Test
     public void aTransactionThatNeverBeganHasNoObserver() {
-        PosTerminal.Transaction tx = terminal.new Transaction(sale(), HostDefaults.approveAlways());
+        PosTerminal.Transaction tx = terminal.new Transaction(sale(), HostDefaults.approveAlways(), null);
 
         assertFalse("nothing may listen before begin()", tx.stepsObserved());
         assertFalse(tx.stepObserverDisposed());

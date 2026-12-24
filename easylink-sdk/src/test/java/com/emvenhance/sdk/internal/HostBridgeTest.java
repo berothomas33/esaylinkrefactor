@@ -31,18 +31,14 @@ import org.junit.Test;
 
 public class HostBridgeTest {
 
+    /**
+     * The acceptance app sends its own confirmation / reversal, so the bridge is no HostClosing
+     * (and EmvTerminalClient gives the terminal none). Mutation check: make HostBridge implement
+     * HostClosing and this fails.
+     */
     @Test
     public void terminalLeavesAcknowledgementAndReversalToTheAcceptanceApp() {
-        HostBridge session = new HostBridge(new RecordingCallbacks(), 5_000L);
-
-        assertFalse(session.closesAtHost());
-        assertTrue(new com.emvenhance.core.host.CommunicationBehavior() {
-            @Override
-            public io.reactivex.rxjava3.core.Single<AuthResult> connectToHost(
-                    TransactionConfig config) {
-                return io.reactivex.rxjava3.core.Single.never();
-            }
-        }.closesAtHost());
+        assertFalse(com.emvenhance.core.host.HostClosing.class.isAssignableFrom(HostBridge.class));
     }
 
     /** Mutation check: make magstripe or manual wait for completeTransaction and this fails. */

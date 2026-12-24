@@ -11,6 +11,7 @@ import com.emvenhance.core.transaction.TransactionConfig;
 import com.emvenhance.core.transaction.TransactionType;
 import com.emvenhance.core.host.AuthResult;
 import com.emvenhance.core.host.CommunicationBehavior;
+import com.emvenhance.core.host.HostClosing;
 import com.emvenhance.core.host.HostAnswer;
 import com.emvenhance.core.host.TerminalKeys.Key;
 import com.emvenhance.network.crypto.PedEnvelopeCrypto;
@@ -43,7 +44,7 @@ import okhttp3.ResponseBody;
 import retrofit2.HttpException;
 import retrofit2.Response;
 
-public final class SaleCommunicationBehavior implements CommunicationBehavior {
+public final class SaleCommunicationBehavior implements CommunicationBehavior, HostClosing {
 
     private static final int SUCCESS_STATUS_CODE = 200;
     private static final String TRANSACTION_TYPE_SALE = "PURCHASE";

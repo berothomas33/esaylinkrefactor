@@ -22,9 +22,4 @@ final class UnsupportedHostCommunication implements CommunicationBehavior {
         return Single.error(new IllegalStateException(
                 "No host communication configured; pass a per-transaction CommunicationBehavior"));
     }
-
-    @Override
-    public boolean closesAtHost() {
-        return false;
-    }
 }

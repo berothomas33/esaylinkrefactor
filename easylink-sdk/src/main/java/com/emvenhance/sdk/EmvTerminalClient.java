@@ -179,6 +179,9 @@ public final class EmvTerminalClient implements EmvTerminalClientInterface {
         // drop its Cancel: a second tap on "pay" left the running sale without a screen.
         PosTerminal.Transaction tx;
         try {
+            // No HostClosing: the acceptance app sends its own confirmation / reversal after
+            // startTransaction / completeTransaction, so the terminal neither acknowledges nor
+            // reverses, and shows no closing step that reaches no host.
             tx = terminal.startTransaction(config, session);
         } catch (TerminalBusyException busy) {
             SdkLog.w("2.4", "startTransaction: terminal busy, refused (the running transaction"

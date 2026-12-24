@@ -3,15 +3,15 @@ package com.emvenhance.ui;
 import androidx.annotation.NonNull;
 import androidx.lifecycle.ViewModel;
 import androidx.lifecycle.ViewModelProvider;
-import com.emvenhance.core.host.CommunicationBehavior;
 import com.emvenhance.core.terminal.PosTerminal;
+import com.emvenhance.network.SaleCommunicationBehavior;
 
 public class MainViewModelFactory implements ViewModelProvider.Factory {
 
     private final PosTerminal terminal;
-    private final CommunicationBehavior bank;
+    private final SaleCommunicationBehavior bank;
 
-    public MainViewModelFactory(PosTerminal terminal, CommunicationBehavior bank) {
+    public MainViewModelFactory(PosTerminal terminal, SaleCommunicationBehavior bank) {
         this.terminal = terminal;
         this.bank = bank;
     }
