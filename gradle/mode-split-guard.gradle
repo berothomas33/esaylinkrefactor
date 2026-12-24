@@ -1,0 +1,70 @@
+// Keeps the two products apart:
+//   the SDK AAR (bundleSdkAar: :easylink-sdk and every module in sdkPublishModules) never reaches
+//   :network or :app — the host app talks to its own bank;
+//   the demo APK (:app) never reaches :easylink-sdk.
+//
+//   ./gradlew checkModeSplit
+//
+// Runs before bundleSdkAar and before every module's preBuild, so a build that breaks the split
+// fails at once, with the path that breaks it. It reads the project dependencies each module
+// declares in any configuration that ships (api, implementation, compileOnly, runtimeOnly and their
+// flavor forms, e.g. paxImplementation), not the test ones, and follows them through each module.
+
+def MODE_SPLIT = [
+        'the SDK AAR': [from: [':easylink-sdk'] + rootProject.ext.sdkPublishModules,
+                        never: [':network', ':app']],
+        'the demo APK': [from: [':app'],
+                         never: [':easylink-sdk']],
+]
+
+// The project paths `path` declares, mapped to the configuration that declares each.
+def declaredProjects = { String path ->
+    def found = [:]
+    project(path).configurations.each { conf ->
+        if (conf.name.toLowerCase().contains('test')) return
+        conf.dependencies.withType(ProjectDependency).each { dep ->
+            found.putIfAbsent(dep.dependencyProject.path, conf.name)
+        }
+    }
+    found
+}
+
+tasks.register('checkModeSplit') {
+    group = 'verification'
+    description = 'Fails if the SDK AAR reaches :network / :app or the demo APK reaches :easylink-sdk.'
+    doLast {
+        def broken = []
+        MODE_SPLIT.each { String product, Map rule ->
+            rule.from.each { String start ->
+                if (findProject(start) == null) return
+                // breadth-first, keeping the way each module was reached
+                def way = [(start): start]
+                def queue = [start]
+                while (!queue.isEmpty()) {
+                    def at = queue.remove(0)
+                    if (at in rule.never) {
+                        broken << (at == start ? "$product: $at is one of its own modules"
+                                : "$product: ${way[at]}")
+                        continue
+                    }
+                    declaredProjects(at).each { String next, String conf ->
+                        if (!way.containsKey(next)) {
+                            way[next] = "${way[at]} -($conf)-> $next"
+                            queue << next
+                        }
+                    }
+                }
+            }
+        }
+        if (!broken.isEmpty()) {
+            throw new GradleException("The two products are mixed (gradle/mode-split-guard.gradle):\n  "
+                    + broken.unique().join('\n  '))
+        }
+        logger.lifecycle('checkModeSplit: the SDK AAR has no :network / :app, the demo APK has no :easylink-sdk')
+    }
+}
+
+tasks.matching { it.name == 'bundleSdkAar' }.configureEach { dependsOn 'checkModeSplit' }
+subprojects {
+    tasks.matching { it.name == 'preBuild' }.configureEach { dependsOn rootProject.tasks.named('checkModeSplit') }
+}
