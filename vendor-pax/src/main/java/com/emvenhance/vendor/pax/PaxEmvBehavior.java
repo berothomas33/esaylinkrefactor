@@ -1,7 +1,6 @@
 package com.emvenhance.vendor.pax;
 
 import android.os.SystemClock;
-import android.util.Log;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -565,7 +564,7 @@ public class PaxEmvBehavior extends AbstractEmvBehavior
         }
         boolean issuer = false;
         try {
-            OnlineResultWrapper online = PaxHostAnswer.toOnlineResult(bankAnswer());
+            OnlineResultWrapper online = PaxHostAnswer.toOnlineResult(answer);
             TransResultEnum cardResult = tx.clsTransResult.getTransResult();
             TransResultEnum hostResult = online.getTransResultEnum();
             if (cardResult == TransResultEnum.RESULT_OFFLINE_APPROVED) {
@@ -1028,7 +1027,6 @@ public class PaxEmvBehavior extends AbstractEmvBehavior
     private void completeContactIssuerAuthentication(OnlineResultWrapper onlineResultWrapper) {
         IssuerRspData issuerRspData = onlineResultWrapper.getIssuerRspData();
         int onlineResultCode = onlineResultWrapper.getResultCode();
-        Log.d(TAG, "startContactTransProcess: "+issuerRspData);
         ez("7.3", "chip: host answer to the card: online result=" + onlineResultCode
                 + " (" + EOnlineResult.APPROVE.getResultCode() + "=approve, "
                 + EOnlineResult.FAILED.getResultCode() + "=failed)");

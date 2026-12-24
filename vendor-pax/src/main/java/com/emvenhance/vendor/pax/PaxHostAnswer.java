@@ -13,41 +13,41 @@ final class PaxHostAnswer {
 
     private PaxHostAnswer() { }
 
+    /**
+     * The bank's answer in PAX's shape, for the 2nd GENERATE AC. Failed: nothing for the card.
+     * Declined: the response code only. Approved: the response code, the auth code, the ARPC
+     * and the scripts. A field left unset stays PAX's empty default.
+     */
     @NonNull
     static OnlineResultWrapper toOnlineResult(@Nullable AuthResult auth) {
-        OnlineResultWrapper wrapper = new OnlineResultWrapper();
         IssuerRspData rsp = new IssuerRspData();
         if (auth == null || auth.isFailed()) {
-            wrapper.setResultCode(EOnlineResult.FAILED.getResultCode());
-            wrapper.setTransResultEnum(TransResultEnum.RESULT_ONLINE_FAILED);
-            rsp.setOnlineResult(EOnlineResult.FAILED.getEmvOnlineResult());
-            wrapper.setIssuerRspData(rsp);
-            return wrapper;
+            return wrap(EOnlineResult.FAILED, TransResultEnum.RESULT_ONLINE_FAILED, rsp);
         }
-        if (auth.isApproved()) {
-            wrapper.setResultCode(EOnlineResult.APPROVE.getResultCode());
-            wrapper.setTransResultEnum(TransResultEnum.RESULT_ONLINE_APPROVED);
-            rsp.setOnlineResult(EOnlineResult.APPROVE.getEmvOnlineResult());
-            if (auth.getAuthCode() != null) {
-                rsp.setAuthCode(auth.getAuthCode().getBytes(StandardCharsets.US_ASCII));
-            }
-            if (auth.getResponseCode() != null) {
-                rsp.setRespCode(auth.getResponseCode().getBytes(StandardCharsets.US_ASCII));
-            }
-            if (auth.getArpc() != null) {
-                rsp.setAuthData(auth.getArpc());
-            }
-            if (auth.getIssuerScript() != null) {
-                rsp.setScript(auth.getIssuerScript());
-            }
-        } else {
-            wrapper.setResultCode(EOnlineResult.DENIAL.getResultCode());
-            wrapper.setTransResultEnum(TransResultEnum.RESULT_ONLINE_DENIED);
-            rsp.setOnlineResult(EOnlineResult.DENIAL.getEmvOnlineResult());
-            if (auth.getResponseCode() != null) {
-                rsp.setRespCode(auth.getResponseCode().getBytes(StandardCharsets.US_ASCII));
-            }
+        if (auth.getResponseCode() != null) {
+            rsp.setRespCode(auth.getResponseCode().getBytes(StandardCharsets.US_ASCII));
         }
+        if (!auth.isApproved()) {
+            return wrap(EOnlineResult.DENIAL, TransResultEnum.RESULT_ONLINE_DENIED, rsp);
+        }
+        if (auth.getAuthCode() != null) {
+            rsp.setAuthCode(auth.getAuthCode().getBytes(StandardCharsets.US_ASCII));
+        }
+        if (auth.getArpc() != null) {
+            rsp.setAuthData(auth.getArpc());
+        }
+        if (auth.getIssuerScript() != null) {
+            rsp.setScript(auth.getIssuerScript());
+        }
+        return wrap(EOnlineResult.APPROVE, TransResultEnum.RESULT_ONLINE_APPROVED, rsp);
+    }
+
+    private static OnlineResultWrapper wrap(EOnlineResult result, TransResultEnum outcome,
+            IssuerRspData rsp) {
+        rsp.setOnlineResult(result.getEmvOnlineResult());
+        OnlineResultWrapper wrapper = new OnlineResultWrapper();
+        wrapper.setResultCode(result.getResultCode());
+        wrapper.setTransResultEnum(outcome);
         wrapper.setIssuerRspData(rsp);
         return wrapper;
     }
