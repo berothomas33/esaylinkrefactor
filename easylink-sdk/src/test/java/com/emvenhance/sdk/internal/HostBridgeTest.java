@@ -152,6 +152,56 @@ public class HostBridgeTest {
         }
     }
 
+    /**
+     * Single Tap's resend waits for the bank's final answer whatever its card type (no EMV result
+     * maps to UNKNOWN, which alone would not wait), and its wait is open before the card data
+     * goes out: the host app answers inside the callback, on the same thread. Mutations: the
+     * resend waits only for chip and tap → the answer is refused and the card gets "handed to
+     * the host app" → fails; the wait opened after the hand-over → the answer is refused → fails.
+     */
+    @Test
+    public void singleTapResendWaitsForTheFinalAnswerWhateverTheCardType() throws Exception {
+        RecordingCallbacks callbacks = new RecordingCallbacks();
+        HostBridge session = new HostBridge(callbacks, 5_000L);
+        ExecutorService bg = Executors.newSingleThreadExecutor();
+        try {
+            Future<AuthResult> first = bg.submit(() -> session.connectToHost(
+                    configWithEntry(EntryMethod.CONTACTLESS)).blockingGet());
+            assertTrue(callbacks.startLatch.await(2, TimeUnit.SECONDS));
+            CompleteTransRequest pin = new CompleteTransRequest();
+            pin.setOnlineAuthResult(CompleteTransRequest.ONLINE_AUTH_PIN_REQUIRED);
+            CompleteTransRequest approved = new CompleteTransRequest();
+            approved.setOnlineAuthResult(CompleteTransRequest.ONLINE_AUTH_APPROVED);
+            approved.setResponseCode("00");
+            AtomicReference<TransResponse> withPin = new AtomicReference<>();
+            boolean[] finalTaken = new boolean[1];
+            assertTrue(session.complete(pin, new HostBridge.CompleteCallbacks() {
+                @Override
+                public void onCompleteSuccess(@NonNull TransResponse response) {
+                    withPin.set(response);
+                    finalTaken[0] = session.complete(approved, new RecordingComplete());
+                }
+
+                @Override
+                public void onCompleteFailure(@NonNull BaseResponse error) {
+                }
+            }));
+            assertTrue(first.get(2, TimeUnit.SECONDS).isPinRequired());
+
+            TransactionConfig noEmvResult = new TransactionConfig(TransactionType.SALE, 5000L,
+                    EntryMethod.CONTACTLESS).withOnlinePinBlock("0123456789ABCDEF");
+            AuthResult answer = bg.submit(() -> session.connectToHost(noEmvResult).blockingGet())
+                    .get(2, TimeUnit.SECONDS);
+
+            assertEquals(CardType.UNKNOWN, withPin.get().getCardType());
+            assertTrue("the final answer is taken", finalTaken[0]);
+            assertFalse(answer.isHandedToHost());
+            assertTrue(answer.isApproved());
+        } finally {
+            bg.shutdownNow();
+        }
+    }
+
     @Test
     public void chipPausesUntilCompleteTransactionThenReportsZeroOnApproval() throws Exception {
         RecordingCallbacks callbacks = new RecordingCallbacks();

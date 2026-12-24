@@ -68,10 +68,9 @@ public final class HostBridge implements CommunicationBehavior {
     private final AtomicBoolean completeDelivered = new AtomicBoolean(false);
     /** The open wait for completeTransaction; null when nothing waits. complete() takes it once. */
     private final AtomicReference<Completion> waiting = new AtomicReference<>();
-    /** The last wait, answered or not: Single Tap's "PIN required" and the end's callbacks. */
+    /** The last wait, answered or not: read by Single Tap's resend and by the end. */
     @Nullable
     private volatile Completion last;
-    private final AtomicReference<TransResponse> lastStartResponse = new AtomicReference<>();
     /** The card's APPROVED / DECLINED step: what the kernel holds after the 2nd GENERATE AC. */
     private final AtomicReference<TransactionStepEvent> outcomeEvent = new AtomicReference<>();
 
@@ -82,10 +81,16 @@ public final class HostBridge implements CommunicationBehavior {
     /** One wait for completeTransaction: a new one each time (a Single Tap waits twice). */
     private static final class Completion {
         final CountDownLatch done = new CountDownLatch(1);
+        /** The card data this wait sent; the end copies it into the host app's answer. */
+        final TransResponse response;
         @Nullable
         volatile AuthResult answer;
         @Nullable
         volatile CompleteCallbacks callbacks;
+
+        Completion(TransResponse response) {
+            this.response = response;
+        }
     }
 
     public HostBridge(@NonNull Callbacks callbacks) {
@@ -101,28 +106,36 @@ public final class HostBridge implements CommunicationBehavior {
     public Single<AuthResult> connectToHost(TransactionConfig config) {
         return Single.fromCallable(() -> {
             TransResponse response = SdkMapper.toTransResponse(config);
-            CompleteCallbacks askedForPin = askedForPin();   // read before openWait (it reads last)
-            lastStartResponse.set(response);
-            boolean waitsForBank = askedForPin != null || waitsForBank(response.getCardType());
-            // Opened before the card data goes out: the host app may answer at once.
-            Completion completion = waitsForBank ? openWait() : null;
-            logCardData(response);
-            handOver(response, askedForPin);
-            return completion != null ? awaitAnswer(completion, response.getCardType())
-                    : handedToHost(response.getCardType());
+            CompleteCallbacks askedForPin = askedForPin();   // non-null only on Single Tap's resend
+            if (askedForPin != null) {
+                return singleTapResend(response, askedForPin);
+            }
+            return firstSend(response);
         });
     }
 
-    /** startTransaction's onSuccess; on Single Tap's resend, the call that asked for the PIN. */
-    private void handOver(TransResponse response, @Nullable CompleteCallbacks askedForPin) {
-        if (askedForPin == null) {
-            deliverStartSuccess(response);
-            return;
-        }
+    /** The card data goes to startTransaction's onSuccess; chip and tap then wait for the bank. */
+    private AuthResult firstSend(TransResponse response) {
+        // Opened before the card data goes out: the host app may answer at once.
+        Completion completion = waitsForBank(response.getCardType()) ? openWait(response) : null;
+        logCardData(response);
+        deliverStartSuccess(response);
+        return completion != null ? awaitAnswer(completion, response.getCardType())
+                : handedToHost(response.getCardType());
+    }
+
+    /**
+     * Single Tap: the bank asked for the PIN, so the same sale again, now with the PIN, goes to
+     * the completeTransaction that asked. Whatever the card type, it waits for the final answer.
+     */
+    private AuthResult singleTapResend(TransResponse response, CompleteCallbacks askedForPin) {
+        Completion completion = openWait(response);   // before the card data goes out, as above
+        logCardData(response);
         SdkLog.i("5.1", "Single Tap: the sale again with the PIN, as the answer to the"
                 + " completeTransaction that asked for it");
         response.setEmvResult(EmvTransResult.EMV_ONLINE_REQUEST);
         askedForPin.onCompleteSuccess(response);
+        return awaitAnswer(completion, response.getCardType());
     }
 
     /** Magstripe / manual: no kernel waits for the bank. Not a bank approval. */
@@ -192,9 +205,9 @@ public final class HostBridge implements CommunicationBehavior {
         return answer != null && answer.isPinRequired() ? previous.callbacks : null;
     }
 
-    /** Ready for one completeTransaction: a new wait, no answer and no callbacks yet. */
-    private Completion openWait() {
-        Completion completion = new Completion();
+    /** Ready for one completeTransaction: a new wait for this card data, no answer yet. */
+    private Completion openWait(TransResponse response) {
+        Completion completion = new Completion(response);
         last = completion;
         waiting.set(completion);
         return completion;
@@ -362,7 +375,8 @@ public final class HostBridge implements CommunicationBehavior {
     }
 
     private TransResponse copyStart(String code, String message, EmvTransResult outcome) {
-        TransResponse base = lastStartResponse.get();
+        Completion lastWait = last;
+        TransResponse base = lastWait != null ? lastWait.response : null;
         TransResponse out = new TransResponse();
         if (base != null) {
             out.setCardData(base.getCardData());
