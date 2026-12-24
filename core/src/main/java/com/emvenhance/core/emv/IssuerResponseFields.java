@@ -23,21 +23,22 @@ public final class IssuerResponseFields {
 
     @Nullable
     public static byte[] issuerScript(@Nullable String chipData) {
-        return concat(BerTlv.findTag(chipData, TAG_ISSUER_SCRIPT_1),
+        return issuerScript(BerTlv.findTag(chipData, TAG_ISSUER_SCRIPT_1),
                 BerTlv.findTag(chipData, TAG_ISSUER_SCRIPT_2));
     }
 
+    /** The scripts as the card gets them: 71's then 72's; either may be missing. */
     @Nullable
-    private static byte[] concat(@Nullable byte[] a, @Nullable byte[] b) {
-        if (a == null) {
-            return b;
+    public static byte[] issuerScript(@Nullable byte[] script71, @Nullable byte[] script72) {
+        if (script71 == null) {
+            return script72;
         }
-        if (b == null) {
-            return a;
+        if (script72 == null) {
+            return script71;
         }
-        byte[] result = new byte[a.length + b.length];
-        System.arraycopy(a, 0, result, 0, a.length);
-        System.arraycopy(b, 0, result, a.length, b.length);
+        byte[] result = new byte[script71.length + script72.length];
+        System.arraycopy(script71, 0, result, 0, script71.length);
+        System.arraycopy(script72, 0, result, script71.length, script72.length);
         return result;
     }
 }

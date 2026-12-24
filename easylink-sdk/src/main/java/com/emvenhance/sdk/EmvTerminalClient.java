@@ -249,14 +249,9 @@ public final class EmvTerminalClient implements EmvTerminalClientInterface {
         synchronized (sessionLock) {
             current = activeSession;
         }
-        if (current == null || !current.session.isWaitingForCompletion()) {
-            SdkLog.w("7.1", "completeTransaction: no transaction is waiting for it");
-            deliverTxFailure(callback, ResultCode.NO_PENDING_TRANSACTION,
-                    "No pending transaction waiting for completion");
-            return;
-        }
-
-        boolean accepted = current.session.complete(request,
+        // HostBridge.complete is the only gate: nothing waiting (no sale, before the hand-over,
+        // or after the 85 s) -> refused, never read.
+        boolean accepted = current != null && current.session.complete(request,
                 new HostBridge.CompleteCallbacks() {
                     @Override
                     public void onCompleteSuccess(@NonNull TransResponse response) {
@@ -269,9 +264,9 @@ public final class EmvTerminalClient implements EmvTerminalClientInterface {
                     }
                 });
         if (!accepted) {
-            SdkLog.w("7.1", "completeTransaction: the transaction already completed or timed out");
+            SdkLog.w("7.1", "completeTransaction: no transaction is waiting for it");
             deliverTxFailure(callback, ResultCode.NO_PENDING_TRANSACTION,
-                    "Pending transaction already completed or timed out");
+                    "No pending transaction waiting for completion");
         }
     }
 

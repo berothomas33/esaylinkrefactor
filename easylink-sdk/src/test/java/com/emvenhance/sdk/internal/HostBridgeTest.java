@@ -245,6 +245,35 @@ public class HostBridgeTest {
         }
     }
 
+    /**
+     * HostBridge.complete is the only gate for completeTransaction: a request that comes when
+     * nothing waits (before the hand-over, or after the wait timed out) is refused and never
+     * read. Mutation: complete without its compareAndSet → accepted → fails.
+     */
+    @Test
+    public void aCompleteWithNothingWaitingIsRefusedAndNeverRead() {
+        HostBridge session = new HostBridge(new RecordingCallbacks(), 60L);
+        HostBridge.CompleteCallbacks never = new HostBridge.CompleteCallbacks() {
+            @Override
+            public void onCompleteSuccess(@NonNull TransResponse response) {
+                throw new AssertionError("a refused completeTransaction was answered");
+            }
+
+            @Override
+            public void onCompleteFailure(@NonNull BaseResponse error) {
+                throw new AssertionError("a refused completeTransaction was answered");
+            }
+        };
+        CompleteTransRequest approved = new CompleteTransRequest();
+        approved.setOnlineAuthResult(CompleteTransRequest.ONLINE_AUTH_APPROVED);
+        approved.setResponseCode("00");
+
+        assertFalse("before the hand-over", session.complete(approved, never));
+        AuthResult timedOut = session.connectToHost(configWithEntry(EntryMethod.CHIP)).blockingGet();
+        assertTrue(timedOut.isFailed());
+        assertFalse("after the wait timed out", session.complete(approved, never));
+    }
+
     @Test
     public void chipTimesOutFailClosedWhenCompleteNeverArrives() {
         RecordingCallbacks callbacks = new RecordingCallbacks();

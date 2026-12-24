@@ -64,10 +64,12 @@ public final class BerTlv {
         return true;
     }
 
+    /** Hex text to bytes, spaces ignored; null when missing, empty, of odd length or not hex. */
     @Nullable
-    private static byte[] hexToBytes(String hex) {
+    public static byte[] hexToBytes(@Nullable String text) {
+        String hex = text != null ? text.replace(" ", "") : "";
         int len = hex.length();
-        if (len % 2 != 0) {
+        if (len == 0 || len % 2 != 0) {
             return null;
         }
         byte[] result = new byte[len / 2];

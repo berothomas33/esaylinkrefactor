@@ -3,6 +3,7 @@ package com.emvenhance.sdk.internal;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import com.emvenhance.core.card.EntryMethod;
+import com.emvenhance.core.emv.BerTlv;
 import com.emvenhance.core.emv.EmvTransResult;
 import com.emvenhance.core.emv.EmvTransactionResult;
 import com.emvenhance.core.emv.IssuerResponseFields;
@@ -12,15 +13,12 @@ import com.emvenhance.core.host.HostAnswer;
 import com.emvenhance.core.transaction.TransactionConfig;
 import com.emvenhance.core.transaction.TransactionType;
 import com.emvenhance.sdk.EmvSdkConstants;
-import com.emvenhance.sdk.SdkLog;
 import com.emvenhance.sdk.dto.CompleteTransRequest;
 import com.emvenhance.sdk.dto.TransRequest;
 import com.emvenhance.sdk.dto.TransResponse;
 import com.emvenhance.sdk.model.CardType;
 import com.emvenhance.sdk.model.PinBlockEncryptType;
 import com.emvenhance.sdk.model.ResultCode;
-import java.io.ByteArrayOutputStream;
-import java.util.Locale;
 
 /**
  * Pure translation layer between the public API DTOs ({@code com.emvenhance.sdk.dto}) and
@@ -172,19 +170,11 @@ public final class SdkMapper {
     }
 
     /**
-     * The host app's {@link CompleteTransRequest} read as the bank's answer for the 2nd GENERATE
-     * AC, the way :network reads its own bank's answer ({@link HostAnswer}): the host app only
-     * passes the bank's fields on, the EMV reading is ours.
-     * <ul>
-     *   <li>onlineAuthResult FAILED: failed (the bank didn't answer).</li>
-     *   <li>onlineAuthResult DENIED: declined, never read as an approval.</li>
-     *   <li>onlineAuthResult PIN_REQUIRED: {@link AuthResult#pinRequired} (Single Tap), whatever
-     *       the response code.</li>
-     *   <li>Otherwise the response code decides, as in {@link HostAnswer}; an empty code counts as
-     *       "00" only when onlineAuthResult says APPROVED.</li>
-     *   <li>ARPC and scripts: from field55 (the bank's chip data) as :network reads chipData;
-     *       per tag, the separate fields when field55 doesn't carry it.</li>
-     * </ul>
+     * The host app's {@link CompleteTransRequest} read as the bank's answer, in this order:
+     * onlineAuthResult "2" failed, "3" PIN required (Single Tap), "1" declined ("05" when no
+     * code); anything else: the response code decides, as for :network's bank
+     * ({@link HostAnswer}), an empty code counting as "00" only with "00". The ARPC and the
+     * scripts: from field55 when it has them, else from the separate fields.
      */
     @NonNull
     public static AuthResult toAuthResult(@NonNull CompleteTransRequest request) {
@@ -193,93 +183,38 @@ public final class SdkMapper {
         //  an approval is read here as a decline -> AAC -> 709 -> card acceptance reverses a sale
         //  the bank approved. Check the "response Tag 8A" log line; then decide: card acceptance
         //  drops the override, or this method reads a 4-hex-digit ASCII code.
-        String onlineResult = trimmed(request.getOnlineAuthResult());
-        String respCode = trimmed(request.getResponseCode());
-        String authCode = trimmed(request.getAuthCode());
-
-        if (CompleteTransRequest.ONLINE_AUTH_FAILED.equals(onlineResult)) {
-            SdkLog.i("7.1", "completeTransaction read as FAILED: onlineAuthResult=" + onlineResult);
+        String result = trimmed(request.getOnlineAuthResult());
+        String code = trimmed(request.getResponseCode());
+        if (CompleteTransRequest.ONLINE_AUTH_FAILED.equals(result)) {
             return AuthResult.failed("Online authorization timed out or failed");
         }
-        if (CompleteTransRequest.ONLINE_AUTH_PIN_REQUIRED.equals(onlineResult)) {
-            SdkLog.i("7.1", "completeTransaction read as PIN REQUIRED (Single Tap): responseCode="
-                    + respCode);
-            return AuthResult.pinRequired(respCode, "PIN required by the host");
+        if (CompleteTransRequest.ONLINE_AUTH_PIN_REQUIRED.equals(result)) {
+            return AuthResult.pinRequired(code, "PIN required by the host");
         }
-
+        if (CompleteTransRequest.ONLINE_AUTH_DENIED.equals(result)) {
+            code = code.isEmpty() ? "05" : code;
+            return AuthResult.declined(code, "Declined by host (" + code + ")");
+        }
+        if (code.isEmpty() && CompleteTransRequest.ONLINE_AUTH_APPROVED.equals(result)) {
+            code = "00";
+        }
         String field55 = request.getField55();
-        byte[] arpcInField55 = IssuerResponseFields.arpc(field55);
-        byte[] scriptsInField55 = IssuerResponseFields.issuerScript(field55);
-        byte[] arpc = arpcInField55 != null
-                ? arpcInField55 : hexToBytes(request.getIssuerAuthData());
-        byte[] scripts = scriptsInField55 != null
-                ? scriptsInField55
-                : combineScripts(request.getIssuerScript71(), request.getIssuerScript72());
-
-        AuthResult answer;
-        if (CompleteTransRequest.ONLINE_AUTH_DENIED.equals(onlineResult)) {
-            String declineCode = !respCode.isEmpty() ? respCode : "05";
-            answer = AuthResult.declined(declineCode, "Declined by host (" + declineCode + ")");
-        } else {
-            String code = respCode.isEmpty()
-                    && CompleteTransRequest.ONLINE_AUTH_APPROVED.equals(onlineResult)
-                    ? "00" : respCode;
-            answer = HostAnswer.of(code, authCode, "Declined by host (" + code + ")", arpc,
-                    scripts);
+        byte[] arpc = IssuerResponseFields.arpc(field55);
+        byte[] scripts = IssuerResponseFields.issuerScript(field55);
+        if (arpc == null) {
+            arpc = BerTlv.hexToBytes(request.getIssuerAuthData());
         }
-        SdkLog.i("7.1", "completeTransaction read as "
-                + (answer.isApproved() ? "APPROVED" : answer.isFailed() ? "FAILED" : "DECLINED")
-                + " rc=" + answer.getResponseCode()
-                + " (onlineAuthResult=" + onlineResult + ", responseCode=" + respCode + ")"
-                + "; ARPC from " + (arpcInField55 != null ? "field55"
-                        : arpc != null ? "issuerAuthData" : "nowhere")
-                + ", scripts from " + (scriptsInField55 != null ? "field55"
-                        : scripts != null ? "issuerScript71/72" : "nowhere")
-                + (answer.isApproved() ? "" : " (a decline carries neither, as :network's)"));
-        return answer;
+        if (scripts == null) {
+            scripts = IssuerResponseFields.issuerScript(
+                    BerTlv.hexToBytes(request.getIssuerScript71()),
+                    BerTlv.hexToBytes(request.getIssuerScript72()));
+        }
+        return HostAnswer.of(code, trimmed(request.getAuthCode()),
+                "Declined by host (" + code + ")", arpc, scripts);
     }
 
     private static String trimmed(@Nullable String value) {
         return value != null ? value.trim() : "";
-    }
-
-    @Nullable
-    static byte[] combineScripts(@Nullable String script71Hex, @Nullable String script72Hex) {
-        byte[] s71 = hexToBytes(script71Hex);
-        byte[] s72 = hexToBytes(script72Hex);
-        if (s71 == null && s72 == null) {
-            return null;
-        }
-        ByteArrayOutputStream out = new ByteArrayOutputStream();
-        if (s71 != null) {
-            out.write(s71, 0, s71.length);
-        }
-        if (s72 != null) {
-            out.write(s72, 0, s72.length);
-        }
-        return out.size() == 0 ? null : out.toByteArray();
-    }
-
-    @Nullable
-    static byte[] hexToBytes(@Nullable String hex) {
-        if (hex == null) {
-            return null;
-        }
-        String clean = hex.replace(" ", "").trim().toUpperCase(Locale.US);
-        if (clean.isEmpty() || (clean.length() & 1) != 0) {
-            return null;
-        }
-        int len = clean.length() / 2;
-        byte[] out = new byte[len];
-        for (int i = 0; i < len; i++) {
-            int hi = Character.digit(clean.charAt(i * 2), 16);
-            int lo = Character.digit(clean.charAt(i * 2 + 1), 16);
-            if (hi < 0 || lo < 0) {
-                return null;
-            }
-            out[i] = (byte) ((hi << 4) | lo);
-        }
-        return out;
     }
 
     public static final class InvalidAmountException extends IllegalArgumentException {
