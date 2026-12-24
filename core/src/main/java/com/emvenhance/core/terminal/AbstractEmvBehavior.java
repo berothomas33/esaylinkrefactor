@@ -313,7 +313,9 @@ public abstract class AbstractEmvBehavior implements EmvBehavior {
             config = config.withIccData(field55.hex());
         }
         config = addOnlineRequestData(config);
+
         activeConfig = config;
+        //for this stage the kernel build f55 nesscery for chip data and here start request to host app to connection
         return bankAnswer = bankRequest.send(config);
     }
 

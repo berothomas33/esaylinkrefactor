@@ -88,6 +88,7 @@ public abstract class PosTerminal {
                 + " pan=" + EasyLog.pan(sent.getPan())
                 + " pinBlock=" + EasyLog.has(sent.getOnlinePinBlock()));
         try {
+            // todo : connection real
             result = activeComm.connectToHost(sent)
                     .timeout(onlineTimeoutMs(), TimeUnit.MILLISECONDS)
                     .blockingGet();
