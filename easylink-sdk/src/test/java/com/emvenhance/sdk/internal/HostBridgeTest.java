@@ -274,6 +274,83 @@ public class HostBridgeTest {
         assertFalse("after the wait timed out", session.complete(approved, never));
     }
 
+    /**
+     * One answer per wait: a second completeTransaction for the same wait is refused, even when
+     * it comes before the sale has read the first (here both come inside onStartSuccess).
+     * Mutation: complete() reads the wait without taking it (get, not getAndSet) → the second is
+     * accepted and replaces the first → fails.
+     */
+    @Test
+    public void aSecondCompleteForTheSameWaitIsRefused() {
+        CompleteTransRequest approved = new CompleteTransRequest();
+        approved.setOnlineAuthResult(CompleteTransRequest.ONLINE_AUTH_APPROVED);
+        approved.setResponseCode("00");
+        CompleteTransRequest declined = new CompleteTransRequest();
+        declined.setOnlineAuthResult(CompleteTransRequest.ONLINE_AUTH_DENIED);
+        declined.setResponseCode("05");
+        AtomicReference<HostBridge> session = new AtomicReference<>();
+        boolean[] accepted = new boolean[2];
+        session.set(new HostBridge(new HostBridge.Callbacks() {
+            @Override
+            public void onStep(@NonNull String step, @Nullable String message) {
+            }
+
+            @Override
+            public void onStartSuccess(@NonNull TransResponse response) {
+                accepted[0] = session.get().complete(approved, new RecordingComplete());
+                accepted[1] = session.get().complete(declined, new RecordingComplete());
+            }
+
+            @Override
+            public void onStartFailure(@NonNull BaseResponse error) {
+            }
+
+            @Override
+            public void onUiDismiss() {
+            }
+        }, 5_000L));
+
+        AuthResult answer = session.get().connectToHost(configWithEntry(EntryMethod.CHIP))
+                .blockingGet();
+
+        assertTrue("the first is accepted", accepted[0]);
+        assertFalse("the second is refused", accepted[1]);
+        assertTrue("the first answer stays", answer.isApproved());
+    }
+
+    /**
+     * A cancel while the sale waits for completeTransaction releases the wait at once: the card
+     * gets the cancel as a decline ("17"), nothing stays waiting, and a completeTransaction after
+     * it is refused. Mutation: no countDown in cancelPendingCompletion → the sale waits out its
+     * 5 s → fails.
+     */
+    @Test
+    public void aCancelWhileWaitingReleasesTheWaitAtOnce() throws Exception {
+        RecordingCallbacks callbacks = new RecordingCallbacks();
+        HostBridge session = new HostBridge(callbacks, 5_000L);
+        ExecutorService bg = Executors.newSingleThreadExecutor();
+        try {
+            Future<AuthResult> online = bg.submit(() -> session.connectToHost(
+                    configWithEntry(EntryMethod.CHIP)).blockingGet());
+            assertTrue(callbacks.startLatch.await(2, TimeUnit.SECONDS));
+            assertTrue(session.isWaitingForCompletion());
+
+            session.cancelPendingCompletion("Cancelled by caller");
+
+            AuthResult answer = online.get(2, TimeUnit.SECONDS);
+            assertFalse(answer.isApproved());
+            assertFalse(answer.isFailed());
+            assertEquals("17", answer.getResponseCode());
+            assertEquals("Cancelled by caller", answer.getMessage());
+            assertFalse(session.isWaitingForCompletion());
+            CompleteTransRequest late = new CompleteTransRequest();
+            late.setOnlineAuthResult(CompleteTransRequest.ONLINE_AUTH_APPROVED);
+            assertFalse("after the cancel", session.complete(late, new RecordingComplete()));
+        } finally {
+            bg.shutdownNow();
+        }
+    }
+
     @Test
     public void chipTimesOutFailClosedWhenCompleteNeverArrives() {
         RecordingCallbacks callbacks = new RecordingCallbacks();

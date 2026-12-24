@@ -66,11 +66,11 @@ public final class HostBridge implements CommunicationBehavior {
 
     private final AtomicBoolean startDelivered = new AtomicBoolean(false);
     private final AtomicBoolean completeDelivered = new AtomicBoolean(false);
-    private final AtomicBoolean waitingForCompletion = new AtomicBoolean(false);
-    /** A new one for each wait (a Single Tap waits twice); set before waitingForCompletion. */
-    private volatile CountDownLatch completionLatch = new CountDownLatch(1);
-    private final AtomicReference<AuthResult> completionAnswer = new AtomicReference<>();
-    private final AtomicReference<CompleteCallbacks> completeCallbacks = new AtomicReference<>();
+    /** The open wait for completeTransaction; null when nothing waits. complete() takes it once. */
+    private final AtomicReference<Completion> waiting = new AtomicReference<>();
+    /** The last wait, answered or not: Single Tap's "PIN required" and the end's callbacks. */
+    @Nullable
+    private volatile Completion last;
     private final AtomicReference<TransResponse> lastStartResponse = new AtomicReference<>();
     /** The card's APPROVED / DECLINED step: what the kernel holds after the 2nd GENERATE AC. */
     private final AtomicReference<TransactionStepEvent> outcomeEvent = new AtomicReference<>();
@@ -78,6 +78,15 @@ public final class HostBridge implements CommunicationBehavior {
     private volatile boolean approvedByTerminal;
     @Nullable
     private volatile String declineReason;
+
+    /** One wait for completeTransaction: a new one each time (a Single Tap waits twice). */
+    private static final class Completion {
+        final CountDownLatch done = new CountDownLatch(1);
+        @Nullable
+        volatile AuthResult answer;
+        @Nullable
+        volatile CompleteCallbacks callbacks;
+    }
 
     public HostBridge(@NonNull Callbacks callbacks) {
         this(callbacks, DEFAULT_COMPLETE_TIMEOUT_MS);
@@ -95,10 +104,8 @@ public final class HostBridge implements CommunicationBehavior {
             CompleteCallbacks askedForPin = askedForPin();
             lastStartResponse.set(response);
             boolean waitsForBank = askedForPin != null || waitsForBank(response.getCardType());
-
-            if (waitsForBank) {
-                armCompletion();
-            }
+            // Opened before the card data goes out: the host app may answer at once.
+            Completion completion = waitsForBank ? openWait() : null;
 
             SdkLog.i("5.1", "card data for the host app: cardType=" + response.getCardType()
                     + " pan=" + EasyLog.pan(response.getPan())
@@ -136,17 +143,16 @@ public final class HostBridge implements CommunicationBehavior {
 
             SdkLog.i("6.0", response.getCardType() + ": waiting up to " + completeTimeoutMs
                     + " ms for the host app's bank answer (completeTransaction)");
-            CountDownLatch latch = completionLatch;
             long waitStart = System.currentTimeMillis();
             try {
-                boolean answered = latch.await(completeTimeoutMs, TimeUnit.MILLISECONDS);
-                waitingForCompletion.set(false);
+                boolean answered = completion.done.await(completeTimeoutMs, TimeUnit.MILLISECONDS);
+                waiting.compareAndSet(completion, null);
                 if (!answered) {
                     SdkLog.w("7.2", "no completeTransaction after " + completeTimeoutMs
                             + " ms: the card gets 'online failed'");
                     return AuthResult.failed("Timed out waiting for completeTransaction");
                 }
-                AuthResult answer = completionAnswer.get();
+                AuthResult answer = completion.answer;
                 SdkLog.i("7.2", "bank answer reached the card after "
                         + (System.currentTimeMillis() - waitStart) + " ms: approved="
                         + (answer != null && answer.isApproved())
@@ -156,7 +162,7 @@ public final class HostBridge implements CommunicationBehavior {
                 return answer != null ? answer
                         : AuthResult.failed("No completion response provided");
             } catch (InterruptedException e) {
-                waitingForCompletion.set(false);
+                waiting.compareAndSet(completion, null);
                 Thread.currentThread().interrupt();
                 SdkLog.w("7.2", "interrupted while waiting for completeTransaction");
                 return AuthResult.failed("Interrupted while waiting for completeTransaction");
@@ -175,16 +181,17 @@ public final class HostBridge implements CommunicationBehavior {
      */
     @Nullable
     private CompleteCallbacks askedForPin() {
-        AuthResult answer = completionAnswer.get();
-        return answer != null && answer.isPinRequired() ? completeCallbacks.get() : null;
+        Completion previous = last;
+        AuthResult answer = previous != null ? previous.answer : null;
+        return answer != null && answer.isPinRequired() ? previous.callbacks : null;
     }
 
-    /** Ready for one completeTransaction: a new latch, no answer and no callbacks yet. */
-    private void armCompletion() {
-        completionAnswer.set(null);
-        completeCallbacks.set(null);
-        completionLatch = new CountDownLatch(1);
-        waitingForCompletion.set(true);
+    /** Ready for one completeTransaction: a new wait, no answer and no callbacks yet. */
+    private Completion openWait() {
+        Completion completion = new Completion();
+        last = completion;
+        waiting.set(completion);
+        return completion;
     }
 
     /**
@@ -198,7 +205,7 @@ public final class HostBridge implements CommunicationBehavior {
     }
 
     public boolean isWaitingForCompletion() {
-        return waitingForCompletion.get();
+        return waiting.get() != null;
     }
 
     /**
@@ -207,21 +214,23 @@ public final class HostBridge implements CommunicationBehavior {
      */
     public boolean complete(@NonNull CompleteTransRequest request,
             @NonNull CompleteCallbacks completeCb) {
-        if (!waitingForCompletion.compareAndSet(true, false)) {
+        Completion completion = waiting.getAndSet(null);
+        if (completion == null) {
             return false;
         }
-        completeCallbacks.set(completeCb);
-        completionAnswer.set(SdkMapper.toAuthResult(request));
-        completionLatch.countDown();
+        completion.callbacks = completeCb;
+        completion.answer = SdkMapper.toAuthResult(request);
+        completion.done.countDown();
         return true;
     }
 
     /** Unblocks any waiting session cleanly on cancellation or client crash. */
     public void cancelPendingCompletion(@NonNull String reason) {
-        if (waitingForCompletion.compareAndSet(true, false)) {
+        Completion completion = waiting.getAndSet(null);
+        if (completion != null) {
             SdkLog.w("9.0", "completion abandoned: " + reason);
-            completionAnswer.compareAndSet(null, AuthResult.declined("17", reason));
-            completionLatch.countDown();
+            completion.answer = AuthResult.declined("17", reason);
+            completion.done.countDown();
         }
     }
 
@@ -262,7 +271,8 @@ public final class HostBridge implements CommunicationBehavior {
             return;
         }
 
-        CompleteCallbacks cb = completeCallbacks.get();
+        Completion lastWait = last;
+        CompleteCallbacks cb = lastWait != null ? lastWait.callbacks : null;
         if (cb == null || !completeDelivered.compareAndSet(false, true)) {
             return;
         }
