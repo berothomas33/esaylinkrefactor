@@ -42,6 +42,12 @@ public class HostBridgeTest {
                     TransactionConfig config) {
                 return io.reactivex.rxjava3.core.Single.never();
             }
+
+            @Override
+            public io.reactivex.rxjava3.core.Single<AuthResult> resendWithPin(
+                    TransactionConfig config) {
+                return io.reactivex.rxjava3.core.Single.never();
+            }
         }.closesAtHost());
     }
 
@@ -103,7 +109,8 @@ public class HostBridgeTest {
      * Single Tap in the host app's sale: "PIN required" in completeTransaction, the kernel sends
      * the same sale again with the PIN, and that send is the answer to that completeTransaction;
      * the final answer is a second completeTransaction. Mutation checks: send the PIN round
-     * through startTransaction's callback, or don't wait again, and this fails.
+     * through startTransaction's callback, or don't wait again, or let resendWithPin read
+     * {@code last} after openWait (the new wait, no callbacks yet), and this fails.
      */
     @Test
     public void singleTapAnswersThePinRequestWithThePinBlockThenWaitsForTheFinalAnswer()
@@ -124,7 +131,7 @@ public class HostBridgeTest {
             assertTrue(first.get(2, TimeUnit.SECONDS).isPinRequired());
             assertEquals(0, askedForPin.calls.get());
 
-            Future<AuthResult> second = bg.submit(() -> session.connectToHost(
+            Future<AuthResult> second = bg.submit(() -> session.resendWithPin(
                     tap.withOnlinePinBlock("0123456789ABCDEF")).blockingGet());
             assertTrue(askedForPin.latch.await(2, TimeUnit.SECONDS));
             TransResponse withPin = askedForPin.success.get();
@@ -190,7 +197,7 @@ public class HostBridgeTest {
 
             TransactionConfig noEmvResult = new TransactionConfig(TransactionType.SALE, 5000L,
                     EntryMethod.CONTACTLESS).withOnlinePinBlock("0123456789ABCDEF");
-            AuthResult answer = bg.submit(() -> session.connectToHost(noEmvResult).blockingGet())
+            AuthResult answer = bg.submit(() -> session.resendWithPin(noEmvResult).blockingGet())
                     .get(2, TimeUnit.SECONDS);
 
             assertEquals(CardType.UNKNOWN, withPin.get().getCardType());

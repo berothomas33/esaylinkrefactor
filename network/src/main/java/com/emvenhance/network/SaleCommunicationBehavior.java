@@ -106,6 +106,27 @@ public final class SaleCommunicationBehavior implements CommunicationBehavior {
         });
     }
 
+    /**
+     * Mastercard Single Tap: the sale this class answered "PIN required" ({@link #singleTapSale}),
+     * sent again with the PIN, with its first headers and id. The terminal calls it right after
+     * that answer, so the sale is always kept here.
+     */
+    @Override
+    public Single<AuthResult> resendWithPin(TransactionConfig config) {
+        return Single.fromCallable(() -> {
+            try {
+                EmvTransactionResult emvResult = emvResultOf(config);
+                SingleTapSale resend = singleTapSale;
+                singleTapSale = null;
+                Log.i(TAG, "Single Tap: the same sale again with the PIN — same id");
+                return callSale(resend.headers, config, emvResult, resend.asyncRequestId,
+                        SINGLE_TAP, false);
+            } catch (RuntimeException e) {
+                return answerOf(e);
+            }
+        });
+    }
+
     static AuthResult answerOf(Throwable e) {
         String message = e.getMessage();
         if (e instanceof HostNotReachedException) {
@@ -121,19 +142,8 @@ public final class SaleCommunicationBehavior implements CommunicationBehavior {
             Log.w(TAG, notSent + " — not sent to the host");
             return AuthResult.notSent(notSent);
         }
-        EmvTransactionResult emvResult = config.getEmvResult();
-        if (emvResult == null) {
-            throw new HostNotReachedException(
-                    "No EmvTransactionResult on TransactionConfig — the vendor EmvBehavior must "
-                            + "attach one (see TransactionConfig#withEmvResult) before going online");
-        }
-        SingleTapSale resend = singleTapSale;
-        singleTapSale = null;
-        if (resend != null && resend.asyncRequestId.equals(config.getAsyncRequestId())
-                && pinBlockToSend(config) != null) {
-            Log.i(TAG, "Single Tap: the same sale again with the PIN — same id");
-            return callSale(resend.headers, config, emvResult, resend.asyncRequestId, SINGLE_TAP, false);
-        }
+        EmvTransactionResult emvResult = emvResultOf(config);
+        singleTapSale = null;   // a new sale: nothing kept from an earlier Single Tap
         if (!onboardingState.isOfflineOnboarded()) {
             throw new HostNotReachedException(
                     "Onboarding not completed — no TDK / TPK in the PED to seal the request with");
@@ -153,6 +163,16 @@ public final class SaleCommunicationBehavior implements CommunicationBehavior {
         String asyncRequestId = config.getAsyncRequestId() != null
                 ? config.getAsyncRequestId() : UUID.randomUUID().toString();
         return callSale(headers, config, emvResult, asyncRequestId, null, false);
+    }
+
+    private static EmvTransactionResult emvResultOf(TransactionConfig config) {
+        EmvTransactionResult emvResult = config.getEmvResult();
+        if (emvResult == null) {
+            throw new HostNotReachedException(
+                    "No EmvTransactionResult on TransactionConfig — the vendor EmvBehavior must "
+                            + "attach one (see TransactionConfig#withEmvResult) before going online");
+        }
+        return emvResult;
     }
 
     static Throwable unwrapped(RuntimeException e) {

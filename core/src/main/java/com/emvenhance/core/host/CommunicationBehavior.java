@@ -6,7 +6,15 @@ import io.reactivex.rxjava3.core.Single;
 
 public interface CommunicationBehavior {
 
+    /** The online request: the first send of the sale. */
     Single<AuthResult> connectToHost(TransactionConfig config);
+
+    /**
+     * Mastercard Single Tap: the host answered the first send "PIN required", so the same sale goes
+     * again, now with the PIN — the same request and id. The terminal calls it once, right after
+     * that answer, and never for a first send.
+     */
+    Single<AuthResult> resendWithPin(TransactionConfig config);
 
     default Completable acknowledge(TransactionConfig sent) {
         return Completable.complete();

@@ -8,16 +8,20 @@ import static org.junit.Assert.fail;
 import com.emvenhance.core.card.CardPresence;
 import com.emvenhance.core.card.EntryMethod;
 import com.emvenhance.core.emv.Field55;
+import com.emvenhance.core.host.AuthResult;
+import com.emvenhance.core.host.CommunicationBehavior;
 import com.emvenhance.core.host.HostDefaults;
 import com.emvenhance.core.transaction.TransactionConfig;
 import com.emvenhance.core.transaction.TransactionStep;
 import com.emvenhance.core.transaction.TransactionType;
 import io.reactivex.rxjava3.core.Completable;
+import io.reactivex.rxjava3.core.Single;
 import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.After;
 import org.junit.Test;
 
@@ -106,8 +110,44 @@ public class TransactionOwnsStepsTest {
         assertEquals(TransactionStep.ERROR, outside.steps.get(outside.steps.size() - 1));
     }
 
+    /**
+     * Single Tap: after a "PIN required" answer the same sale goes again through resendWithPin,
+     * never through connectToHost. Mutation check: let sendToBank call connectToHost both times
+     * and this fails.
+     */
+    @Test(timeout = 10_000)
+    public void afterPinRequiredTheSaleGoesAgainThroughResendWithPin() throws InterruptedException {
+        SingleTapHost host = new SingleTapHost();
+        terminal.startTransaction(sale(), host);
+        awaitOrFail(behavior.running, "the EMV never ran");
+
+        assertTrue(terminal.sendToBank(sale()).isPinRequired());
+        assertTrue(terminal.sendToBank(sale().withOnlinePinBlock("0123456789ABCDEF")).isApproved());
+
+        assertEquals("one first send", 1, host.firstSends.get());
+        assertEquals("one resend, with the PIN", 1, host.resends.get());
+    }
+
     private static TransactionConfig sale() {
         return new TransactionConfig(TransactionType.SALE, 1000, EntryMethod.ANY);
+    }
+
+    /** Answers the first send "PIN required" and the resend "approved", and counts each. */
+    private static final class SingleTapHost implements CommunicationBehavior {
+        final AtomicInteger firstSends = new AtomicInteger();
+        final AtomicInteger resends = new AtomicInteger();
+
+        @Override
+        public Single<AuthResult> connectToHost(TransactionConfig config) {
+            firstSends.incrementAndGet();
+            return Single.just(AuthResult.pinRequired("65", "PIN required"));
+        }
+
+        @Override
+        public Single<AuthResult> resendWithPin(TransactionConfig config) {
+            resends.incrementAndGet();
+            return Single.just(AuthResult.approved("123456", "00", null, null));
+        }
     }
 
     private static void awaitOrFail(CountDownLatch latch, String message)

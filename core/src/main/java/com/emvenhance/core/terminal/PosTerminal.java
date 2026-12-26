@@ -18,6 +18,7 @@ import com.emvenhance.core.util.EasyLog;
 import com.emvenhance.core.util.EmvLog;
 import io.reactivex.rxjava3.core.Observable;
 import io.reactivex.rxjava3.core.Scheduler;
+import io.reactivex.rxjava3.core.Single;
 import io.reactivex.rxjava3.observers.DisposableObserver;
 import io.reactivex.rxjava3.observers.SafeObserver;
 import io.reactivex.rxjava3.schedulers.Schedulers;
@@ -89,7 +90,10 @@ public abstract class PosTerminal {
                 + " pinBlock=" + EasyLog.has(sent.getOnlinePinBlock()));
         try {
             // todo : connection real
-            result = activeComm.connectToHost(sent)
+            Single<AuthResult> online = pinRequired != null
+                    ? activeComm.resendWithPin(sent)
+                    : activeComm.connectToHost(sent);
+            result = online
                     .timeout(onlineTimeoutMs(), TimeUnit.MILLISECONDS)
                     .blockingGet();
         } catch (Exception e) {

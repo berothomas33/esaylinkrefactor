@@ -24,6 +24,12 @@ final class UnsupportedHostCommunication implements CommunicationBehavior {
     }
 
     @Override
+    public Single<AuthResult> resendWithPin(@NonNull TransactionConfig config) {
+        return Single.error(new IllegalStateException(
+                "No host communication configured; pass a per-transaction CommunicationBehavior"));
+    }
+
+    @Override
     public boolean closesAtHost() {
         return false;
     }

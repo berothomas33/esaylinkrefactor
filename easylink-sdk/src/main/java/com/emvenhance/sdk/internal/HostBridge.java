@@ -33,8 +33,9 @@ import java.util.concurrent.atomic.AtomicReference;
  *       answer; for a chip, the 2nd GAC + issuer scripts), or until timeout / cancel.</li>
  *   <li><b>Single Tap ({@code CLSS}):</b> when that answer is "PIN required"
  *       ({@link CompleteTransRequest#ONLINE_AUTH_PIN_REQUIRED}), the kernel takes the PIN and sends
- *       the same sale again. Its {@link TransResponse}, now with the PIN block, is the answer to
- *       that {@code completeTransaction}, and the bridge pauses again for the final one.</li>
+ *       the same sale again ({@link #resendWithPin}). Its {@link TransResponse}, now with the PIN
+ *       block, is the answer to that {@code completeTransaction}, and the bridge pauses again for
+ *       the final one.</li>
  *   <li><b>Magstripe ({@code MAG}, {@code FALLBACK}) / manual ({@code KEY_ENTRY}):</b> delivers
  *       {@code startTransaction}'s {@link TransResponse} and returns at once
  *       ({@link AuthResult#handedToHost}: "00" for the kernel, not a bank approval), without
@@ -102,40 +103,39 @@ public final class HostBridge implements CommunicationBehavior {
         this.completeTimeoutMs = completeTimeoutMs;
     }
 
+    /** The card data goes to startTransaction's onSuccess; chip and tap then wait for the bank. */
     @Override
     public Single<AuthResult> connectToHost(TransactionConfig config) {
         return Single.fromCallable(() -> {
             TransResponse response = SdkMapper.toTransResponse(config);
-            CompleteCallbacks askedForPin = askedForPin();   // non-null only on Single Tap's resend
-            if (askedForPin != null) {
-                return singleTapResend(response, askedForPin);
-            }
-            return firstSend(response);
+            // Opened before the card data goes out: the host app may answer at once.
+            Completion completion = waitsForBank(response.getCardType())
+                    ? openWait(response) : null;
+            logCardData(response);
+            deliverStartSuccess(response);
+            return completion != null ? awaitAnswer(completion, response.getCardType())
+                    : handedToHost(response.getCardType());
         });
-    }
-
-    /** The card data goes to startTransaction's onSuccess; chip and tap then wait for the bank. */
-    private AuthResult firstSend(TransResponse response) {
-        // Opened before the card data goes out: the host app may answer at once.
-        Completion completion = waitsForBank(response.getCardType()) ? openWait(response) : null;
-        logCardData(response);
-        deliverStartSuccess(response);
-        return completion != null ? awaitAnswer(completion, response.getCardType())
-                : handedToHost(response.getCardType());
     }
 
     /**
      * Single Tap: the bank asked for the PIN, so the same sale again, now with the PIN, goes to
      * the completeTransaction that asked. Whatever the card type, it waits for the final answer.
      */
-    private AuthResult singleTapResend(TransResponse response, CompleteCallbacks askedForPin) {
-        Completion completion = openWait(response);   // before the card data goes out, as above
-        logCardData(response);
-        SdkLog.i("5.1", "Single Tap: the sale again with the PIN, as the answer to the"
-                + " completeTransaction that asked for it");
-        response.setEmvResult(EmvTransResult.EMV_ONLINE_REQUEST);
-        askedForPin.onCompleteSuccess(response);
-        return awaitAnswer(completion, response.getCardType());
+    @Override
+    public Single<AuthResult> resendWithPin(TransactionConfig config) {
+        return Single.fromCallable(() -> {
+            TransResponse response = SdkMapper.toTransResponse(config);
+            // The completeTransaction that asked for the PIN; read before openWait replaces last.
+            CompleteCallbacks asked = last.callbacks;
+            Completion completion = openWait(response);   // before the card data goes out
+            logCardData(response);
+            SdkLog.i("5.1", "Single Tap: the sale again with the PIN, as the answer to the"
+                    + " completeTransaction that asked for it");
+            response.setEmvResult(EmvTransResult.EMV_ONLINE_REQUEST);
+            asked.onCompleteSuccess(response);
+            return awaitAnswer(completion, response.getCardType());
+        });
     }
 
     /** Magstripe / manual: no kernel waits for the bank. Not a bank approval. */
@@ -192,17 +192,6 @@ public final class HostBridge implements CommunicationBehavior {
     /** Chip and contactless wait for the host app's bank answer; magstripe and manual don't. */
     static boolean waitsForBank(@Nullable CardType type) {
         return type == CardType.INSERT || type == CardType.CLSS;
-    }
-
-    /**
-     * The completeTransaction that answered "PIN required", when this is the Single Tap's second
-     * send; else null.
-     */
-    @Nullable
-    private CompleteCallbacks askedForPin() {
-        Completion previous = last;
-        AuthResult answer = previous != null ? previous.answer : null;
-        return answer != null && answer.isPinRequired() ? previous.callbacks : null;
     }
 
     /** Ready for one completeTransaction: a new wait for this card data, no answer yet. */
