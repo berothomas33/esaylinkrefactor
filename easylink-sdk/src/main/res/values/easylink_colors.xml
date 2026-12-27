@@ -1,5 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Same as the EasyLink app's MaterialComponents colorPrimary. -->
-    <color name="easylink_primary">#6200EE</color>
+    <!-- The card screen's top bar. -->
+    <color name="easylink_primary">#1A8C78</color>
+    <color name="easylink_background">#F2F2F2</color>
+    <!-- Grey-blue of the heading and the amount label. -->
+    <color name="easylink_text_muted">#607D8B</color>
+    <color name="easylink_text_dark">#1A1A1A</color>
+    <color name="easylink_text_step">#888888</color>
 </resources>

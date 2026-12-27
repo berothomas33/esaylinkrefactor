@@ -14,8 +14,8 @@ import com.emvenhance.sdk.SdkLog;
 import java.lang.ref.WeakReference;
 
 /**
- * The card search screen the SDK shows while it reads the card: the amount, the swipe / insert /
- * tap choices, the current step, a retry prompt, and Cancel.
+ * The card search screen the SDK shows while it reads the card: a "Purchase" bar whose back arrow
+ * cancels, the current step, a retry prompt, the swipe / insert / tap tiles, and the amount.
  *
  * <p>It is also the {@link Activity} on top of PAX's {@code ActivityStack} that {@code PaxPinPad}
  * and {@code PaxAppSelectDialog} need to show their dialogs from the transaction thread, so the
@@ -153,16 +153,7 @@ public final class CardSearchActivity extends Activity {
         amountView = findViewById(R.id.easylink_amount_text);
         methodsGroup = findViewById(R.id.easylink_methods_group);
         retryView = findViewById(R.id.easylink_retry_prompt);
-        bindMethodRow(R.id.easylink_row_magstripe, "MAG",
-                R.string.easylink_method_magstripe_title,
-                R.string.easylink_method_magstripe_subtitle);
-        bindMethodRow(R.id.easylink_row_chip, "CHIP",
-                R.string.easylink_method_chip_title,
-                R.string.easylink_method_chip_subtitle);
-        bindMethodRow(R.id.easylink_row_contactless, "NFC",
-                R.string.easylink_method_contactless_title,
-                R.string.easylink_method_contactless_subtitle);
-        findViewById(R.id.easylink_cancel_button).setOnClickListener(v -> requestCancel());
+        findViewById(R.id.easylink_back_button).setOnClickListener(v -> requestCancel());
 
         SdkLog.d("2.3", "card search screen: shown");
         boolean close;
@@ -177,13 +168,6 @@ public final class CardSearchActivity extends Activity {
         } else {
             render(current);
         }
-    }
-
-    private void bindMethodRow(int rowId, String badge, int title, int subtitle) {
-        View row = findViewById(rowId);
-        ((TextView) row.findViewById(R.id.easylink_method_badge)).setText(badge);
-        ((TextView) row.findViewById(R.id.easylink_method_title)).setText(title);
-        ((TextView) row.findViewById(R.id.easylink_method_subtitle)).setText(subtitle);
     }
 
     @Override
