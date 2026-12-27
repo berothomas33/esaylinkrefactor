@@ -75,6 +75,23 @@ public class SdkModelAndDtoTest {
         assertArrayEquals(new int[] {0x5F2A, 0x9F26}, request.getTagList());
     }
 
+    /**
+     * Card acceptance's call, as it is written there:
+     * {@code setPinBlocEncryptType(TransRequest.EPinBlockEncryptType.AES)} sets the same value as
+     * {@code setPinBlockEncryptType}. Mutation check: let the alias map AES to DES, or not store
+     * the value, and this fails.
+     */
+    @Test
+    public void easyLinkPinBlockTypeAliasSetsTheSameValue() {
+        TransRequest request = new TransRequest();
+        request.setPinBlocEncryptType(TransRequest.EPinBlockEncryptType.DES);
+        assertEquals(PinBlockEncryptType.DES, request.getPinBlockEncryptType());
+        request.setPinBlocEncryptType(TransRequest.EPinBlockEncryptType.AES);
+        assertEquals(PinBlockEncryptType.AES, request.getPinBlockEncryptType());
+        request.setKeyIndex((byte) 0x04);
+        assertEquals(EmvSdkConstants.RKI_TPK_KEY_INDEX, request.getKeyIndex());
+    }
+
     @Test
     public void baseResponseSuccessMatchesZeroResultCode() {
         assertTrue(BaseResponse.success("OK").isSuccess());
