@@ -131,26 +131,6 @@ public final class TransRequest implements Parcelable {
         this.pinBlockEncryptType = type.getValue();
     }
 
-    /**
-     * EasyLink's name for {@link #setPinBlockEncryptType}, as card acceptance calls it:
-     * {@code setPinBlocEncryptType(TransRequest.EPinBlockEncryptType.AES)}.
-     */
-    public void setPinBlocEncryptType(@NonNull EPinBlockEncryptType type) {
-        setPinBlockEncryptType(type.type);
-    }
-
-    /** EasyLink's name for {@link PinBlockEncryptType}, nested in {@code TransRequest} as there. */
-    public enum EPinBlockEncryptType {
-        DES(PinBlockEncryptType.DES),
-        AES(PinBlockEncryptType.AES);
-
-        private final PinBlockEncryptType type;
-
-        EPinBlockEncryptType(PinBlockEncryptType type) {
-            this.type = type;
-        }
-    }
-
     public byte getKeyIndex() {
         return keyIndex;
     }
