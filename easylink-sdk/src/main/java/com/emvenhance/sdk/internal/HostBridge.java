@@ -2,7 +2,7 @@ package com.emvenhance.sdk.internal;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
-import com.emvenhance.core.emv.ETransResult;
+import com.emvenhance.core.emv.EmvTransResult;
 import com.emvenhance.core.host.AuthResult;
 import com.emvenhance.core.host.CommunicationBehavior;
 import com.emvenhance.core.transaction.TransactionConfig;
@@ -132,7 +132,7 @@ public final class HostBridge implements CommunicationBehavior {
             logCardData(response);
             SdkLog.i("5.1", "Single Tap: the sale again with the PIN, as the answer to the"
                     + " completeTransaction that asked for it");
-            response.setEmvResult(ETransResult.EMV_ONLINE_REQUEST);
+            response.setEmvResult(EmvTransResult.EMV_ONLINE_REQUEST);
             asked.onCompleteSuccess(response);
             return awaitAnswer(completion, response.getCardType());
         });
@@ -287,12 +287,12 @@ public final class HostBridge implements CommunicationBehavior {
 
         if (step == TransactionStep.COMPLETED && approvedByTerminal) {
             TransResponse done = copyForCompletion(ResultCode.SUCCESS, "Success",
-                    ETransResult.ONLINE_APPROVED);
+                    EmvTransResult.ONLINE_APPROVED);
             cb.onCompleteSuccess(done);
         } else if (step == TransactionStep.COMPLETED) {
             TransResponse declined = copyForCompletion(ResultCode.TRANSACTION_FAILED,
                     declineReason != null ? declineReason : "Declined by card",
-                    ETransResult.ONLINE_DENIED);
+                    EmvTransResult.ONLINE_DENIED);
             cb.onCompleteSuccess(declined);
         } else {
             String code = step == TransactionStep.CANCELLED
@@ -308,7 +308,7 @@ public final class HostBridge implements CommunicationBehavior {
      * and the TC). A value that step does not carry keeps the start's value; the ARQC stays the
      * start's, it is what the bank saw.
      */
-    private TransResponse copyForCompletion(String code, String message, ETransResult outcome) {
+    private TransResponse copyForCompletion(String code, String message, EmvTransResult outcome) {
         TransResponse out = copyStart(code, message, outcome);
         TransactionStepEvent after = outcomeEvent.get();
         if (after == null) {
@@ -363,7 +363,7 @@ public final class HostBridge implements CommunicationBehavior {
         return s == null || s.isEmpty() ? null : s;
     }
 
-    private TransResponse copyStart(String code, String message, ETransResult outcome) {
+    private TransResponse copyStart(String code, String message, EmvTransResult outcome) {
         Completion lastWait = last;
         TransResponse base = lastWait != null ? lastWait.response : null;
         TransResponse out = new TransResponse();

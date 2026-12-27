@@ -4,7 +4,7 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import com.emvenhance.core.card.EntryMethod;
 import com.emvenhance.core.emv.BerTlv;
-import com.emvenhance.core.emv.ETransResult;
+import com.emvenhance.core.emv.EmvTransResult;
 import com.emvenhance.core.emv.EmvTransactionResult;
 import com.emvenhance.core.emv.IssuerResponseFields;
 import com.emvenhance.core.emv.PinEnterMode;
@@ -109,7 +109,7 @@ public final class SdkMapper {
             response.setPinEnterMode(sent.getOnlinePinBlock() != null
                     ? PinEnterMode.ONLINE : PinEnterMode.NO_CVM);
             response.setHasPin(sent.getOnlinePinBlock() != null);
-            response.setEmvResult(ETransResult.EMV_ONLINE_REQUEST);
+            response.setEmvResult(EmvTransResult.EMV_ONLINE_REQUEST);
             return response;
         }
 
@@ -142,7 +142,7 @@ public final class SdkMapper {
         response.setPinEnterMode(emv.getPinEnterMode());
         response.setCardType(toCardType(emv.getEntryMethod(), emv.isFallback()));
         response.setEmvResult(emv.getEmvResult() != null
-                ? emv.getEmvResult() : ETransResult.EMV_ONLINE_REQUEST);
+                ? emv.getEmvResult() : EmvTransResult.EMV_ONLINE_REQUEST);
         response.setValuesOfTagList(emv.getTagValues());
         return response;
     }

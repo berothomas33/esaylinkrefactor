@@ -7,7 +7,7 @@ import androidx.annotation.Nullable;
 import com.emvenhance.core.emv.Field55;
 import com.emvenhance.core.emv.PinEnterMode;
 import com.emvenhance.core.card.CardPresence;
-import com.emvenhance.core.emv.ETransResult;
+import com.emvenhance.core.emv.EmvTransResult;
 import com.emvenhance.core.emv.EmvTransactionResult;
 import com.emvenhance.core.card.EntryMethod;
 import com.emvenhance.core.transaction.TransactionConfig;
@@ -1462,7 +1462,7 @@ public class PaxEmvBehavior extends AbstractEmvBehavior
                     .hasPin(false)
                     .pinEnterMode(PinEnterMode.NO_CVM)
                     .fallback(tx.fallbackAttempt)
-                    .emvResult(ETransResult.EMV_ONLINE_REQUEST)
+                    .emvResult(EmvTransResult.EMV_ONLINE_REQUEST)
                     .entryMethod(activeCard.getEntryMethod())
                     .build();
             return config.withPan(pan).withEmvResult(nonEmv);
@@ -1489,7 +1489,7 @@ public class PaxEmvBehavior extends AbstractEmvBehavior
         boolean hasPin = onlinePinBlockHex != null
                 || cvmResult == CvmResultEnum.CVM_OFFLINE_PIN;
         PinEnterMode pinEnterMode = toPinEnterMode(cvmResult, onlinePinBlockHex);
-        ETransResult outcome = toETransResult(
+        EmvTransResult outcome = toEmvTransResult(
                 currentResult != null ? currentResult.getTransResult() : null);
 
         String cid = readKernelTlvHex(TagsTable.CRYPTO);
@@ -1564,24 +1564,24 @@ public class PaxEmvBehavior extends AbstractEmvBehavior
         }
     }
 
-    private static ETransResult toETransResult(@Nullable TransResultEnum result) {
+    private static EmvTransResult toEmvTransResult(@Nullable TransResultEnum result) {
         if (result == null) {
-            return ETransResult.EMV_ONLINE_REQUEST;
+            return EmvTransResult.EMV_ONLINE_REQUEST;
         }
         switch (result) {
             case RESULT_ONLINE_APPROVED:
-                return ETransResult.ONLINE_APPROVED;
+                return EmvTransResult.ONLINE_APPROVED;
             case RESULT_ONLINE_DENIED:
             case RESULT_ONLINE_CARD_DENIED:
-                return ETransResult.ONLINE_DENIED;
+                return EmvTransResult.ONLINE_DENIED;
             case RESULT_OFFLINE_APPROVED:
-                return ETransResult.OFFLINE_APPROVED;
+                return EmvTransResult.OFFLINE_APPROVED;
             case RESULT_OFFLINE_DENIED:
-                return ETransResult.OFFLINE_DENIED;
+                return EmvTransResult.OFFLINE_DENIED;
             case RESULT_REQ_ONLINE:
-                return ETransResult.EMV_ONLINE_REQUEST;
+                return EmvTransResult.EMV_ONLINE_REQUEST;
             default:
-                return ETransResult.ABORT_TERMINATED;
+                return EmvTransResult.ABORT_TERMINATED;
         }
     }
 

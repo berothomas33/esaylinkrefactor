@@ -4,7 +4,7 @@ import android.os.Parcel;
 import android.os.Parcelable;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
-import com.emvenhance.core.emv.ETransResult;
+import com.emvenhance.core.emv.EmvTransResult;
 import com.emvenhance.core.emv.PinEnterMode;
 import com.emvenhance.sdk.model.CardType;
 import java.util.LinkedHashMap;
@@ -58,7 +58,7 @@ public final class TransResponse extends BaseResponse {
     private String tc;
     private boolean hasPin;
     @Nullable
-    private ETransResult emvResult;
+    private EmvTransResult emvResult;
     @Nullable
     private String issuerName;
     @Nullable
@@ -102,7 +102,7 @@ public final class TransResponse extends BaseResponse {
         String emvResultName = in.readString();
         if (emvResultName != null) {
             try {
-                this.emvResult = ETransResult.valueOf(emvResultName);
+                this.emvResult = EmvTransResult.valueOf(emvResultName);
             } catch (IllegalArgumentException ignored) {
                 this.emvResult = null;
             }
@@ -311,11 +311,11 @@ public final class TransResponse extends BaseResponse {
     }
 
     @Nullable
-    public ETransResult getEmvResult() {
+    public EmvTransResult getEmvResult() {
         return emvResult;
     }
 
-    public void setEmvResult(@Nullable ETransResult emvResult) {
+    public void setEmvResult(@Nullable EmvTransResult emvResult) {
         this.emvResult = emvResult;
     }
 

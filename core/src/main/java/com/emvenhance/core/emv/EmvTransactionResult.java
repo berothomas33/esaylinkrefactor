@@ -52,7 +52,7 @@ public final class EmvTransactionResult {
     private final PinEnterMode pinEnterMode;
     private final boolean fallback;
     @Nullable
-    private final ETransResult emvResult;
+    private final EmvTransResult emvResult;
     private final EntryMethod entryMethod;
     @NonNull
     private final Map<byte[], byte[]> tagValues;
@@ -196,7 +196,7 @@ public final class EmvTransactionResult {
     }
 
     @Nullable
-    public ETransResult getEmvResult() {
+    public EmvTransResult getEmvResult() {
         return emvResult;
     }
 
@@ -252,7 +252,7 @@ public final class EmvTransactionResult {
         private PinEnterMode pinEnterMode = PinEnterMode.NO_CVM;
         private boolean fallback;
         @Nullable
-        private ETransResult emvResult;
+        private EmvTransResult emvResult;
         private EntryMethod entryMethod = EntryMethod.CHIP;
         @Nullable
         private Map<byte[], byte[]> tagValues;
@@ -367,7 +367,7 @@ public final class EmvTransactionResult {
             return this;
         }
 
-        public Builder emvResult(@Nullable ETransResult emvResult) {
+        public Builder emvResult(@Nullable EmvTransResult emvResult) {
             this.emvResult = emvResult;
             return this;
         }

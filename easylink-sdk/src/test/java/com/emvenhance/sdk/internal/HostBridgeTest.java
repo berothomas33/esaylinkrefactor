@@ -8,7 +8,7 @@ import static org.junit.Assert.assertTrue;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import com.emvenhance.core.card.EntryMethod;
-import com.emvenhance.core.emv.ETransResult;
+import com.emvenhance.core.emv.EmvTransResult;
 import com.emvenhance.core.emv.EmvTransactionResult;
 import com.emvenhance.core.host.AuthResult;
 import com.emvenhance.core.transaction.TransactionConfig;
@@ -137,7 +137,7 @@ public class HostBridgeTest {
             TransResponse withPin = askedForPin.success.get();
             assertNotNull(withPin);
             assertEquals("0123456789ABCDEF", withPin.getPinBlock());
-            assertEquals(ETransResult.EMV_ONLINE_REQUEST, withPin.getEmvResult());
+            assertEquals(EmvTransResult.EMV_ONLINE_REQUEST, withPin.getEmvResult());
             assertEquals("startTransaction is answered once", 1, callbacks.startCount.get());
             assertTrue(session.isWaitingForCompletion());
 
