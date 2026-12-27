@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The card screen: no action bar (it draws its own), status bar in the bar's green. -->
+    <style name="EasylinkCardSearchTheme" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:statusBarColor">@color/easylink_primary</item>
+        <item name="android:windowBackground">@color/easylink_background</item>
+    </style>
+</resources>
