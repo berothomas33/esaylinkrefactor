@@ -7,7 +7,7 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 import com.emvenhance.core.card.EntryMode;
-import com.emvenhance.core.emv.EmvTransResult;
+import com.emvenhance.core.emv.ETransResult;
 import com.emvenhance.core.emv.PinEnterMode;
 import com.emvenhance.sdk.dto.BaseResponse;
 import com.emvenhance.sdk.dto.CompleteTransRequest;
@@ -105,12 +105,12 @@ public class SdkModelAndDtoTest {
         response.setResultCode(ResultCode.SUCCESS);
         response.setCardType(CardType.INSERT);
         response.setPinEnterMode(PinEnterMode.ONLINE);
-        response.setEmvResult(EmvTransResult.EMV_ONLINE_REQUEST);
+        response.setEmvResult(ETransResult.EMV_ONLINE_REQUEST);
         response.setHasPin(true);
         assertTrue(response.isSuccess());
         assertEquals(CardType.INSERT, response.getCardType());
         assertEquals(PinEnterMode.ONLINE, response.getPinEnterMode());
-        assertEquals(EmvTransResult.EMV_ONLINE_REQUEST, response.getEmvResult());
+        assertEquals(ETransResult.EMV_ONLINE_REQUEST, response.getEmvResult());
 
         CompleteTransRequest complete = new CompleteTransRequest();
         complete.setOnlineAuthResult(CompleteTransRequest.ONLINE_AUTH_APPROVED);

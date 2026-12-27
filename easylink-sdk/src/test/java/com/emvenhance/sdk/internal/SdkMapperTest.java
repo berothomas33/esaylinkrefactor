@@ -10,7 +10,7 @@ import static org.junit.Assert.fail;
 
 import com.emvenhance.core.card.EntryMethod;
 import com.emvenhance.core.card.EntryMode;
-import com.emvenhance.core.emv.EmvTransResult;
+import com.emvenhance.core.emv.ETransResult;
 import com.emvenhance.core.emv.EmvTransactionResult;
 import com.emvenhance.core.emv.PinEnterMode;
 import com.emvenhance.core.host.AuthResult;
@@ -99,7 +99,7 @@ public class SdkMapperTest {
                 .hasPin(true)
                 .pinEnterMode(PinEnterMode.ONLINE)
                 .fallback(true)
-                .emvResult(EmvTransResult.EMV_ONLINE_REQUEST)
+                .emvResult(ETransResult.EMV_ONLINE_REQUEST)
                 .entryMethod(EntryMethod.MAGNETIC)
                 .issuerName("Mastercard")
                 .build();
@@ -111,7 +111,7 @@ public class SdkMapperTest {
         assertEquals(ResultCode.SUCCESS, response.getResultCode());
         assertEquals(CardType.FALLBACK, response.getCardType());
         assertEquals(PinEnterMode.ONLINE, response.getPinEnterMode());
-        assertEquals(EmvTransResult.EMV_ONLINE_REQUEST, response.getEmvResult());
+        assertEquals(ETransResult.EMV_ONLINE_REQUEST, response.getEmvResult());
         assertEquals("01", response.getCardSerialNo());
         assertEquals("AABBCCDD", response.getPinBlock());
         assertEquals("Mastercard", response.getIssuerName());
