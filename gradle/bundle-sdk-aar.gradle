@@ -1,9 +1,13 @@
 // Merges the release AARs of every module in sdkPublishModules into ONE self-contained AAR, for
 // hosts that want a single file in app/libs instead of the file-based Maven repo.
 //
-//   ./gradlew bundleSdkAar [-PsdkVersion=1.0.0]
+//   ./gradlew bundleSdkAar [-PsdkVersion=1.0.0] [-PsdkDebug]
 //   -> build/sdk-aar/emvenhance-sdk-<version>.aar
 //   -> build/sdk-aar/emvenhance-sdk-<version>-dependencies.gradle  (public libs the host must add)
+//
+// -PsdkDebug merges the modules' debug AARs instead, into emvenhance-sdk-<version>-debug.aar:
+// BuildConfig.DEBUG is true there, so the APDU trace (logcat tag ApduTrace) and the PAX logs
+// write to logcat inside the host app. For testing only, never for a release.
 //
 // How the merge works:
 //   classes   easylink-sdk's classes.jar is the AAR's classes.jar; every other module's
@@ -31,7 +35,9 @@ tasks.register('bundleSdkAar') {
     description = 'Merges all SDK library AARs into one self-contained AAR.'
 
     def modules = rootProject.ext.sdkPublishModules
-    dependsOn modules.collect { "${it}:bundleReleaseAar" }
+    def variant = project.hasProperty('sdkDebug') ? 'Debug' : 'Release'
+    def suffix = variant == 'Debug' ? '-debug' : ''
+    dependsOn modules.collect { "${it}:bundle${variant}Aar" }
 
     def outDir = layout.buildDirectory.dir('sdk-aar')
     def version = rootProject.ext.sdkVersion
@@ -45,11 +51,11 @@ tasks.register('bundleSdkAar') {
         def stage = new File(work, 'stage')
         stage.mkdirs()
 
-        // --- locate each module's release AAR -----------------------------------------------
+        // --- locate each module's release (or debug) AAR -------------------------------------
         def aarOf = { String path ->
-            def t = project(path).tasks.named('bundleReleaseAar').get()
+            def t = project(path).tasks.named("bundle${variant}Aar").get()
             def f = t.outputs.files.files.find { it.name.endsWith('.aar') }
-            if (f == null || !f.isFile()) throw new GradleException("No release AAR for $path")
+            if (f == null || !f.isFile()) throw new GradleException("No ${variant} AAR for $path")
             f
         }
         def artifactName = { String path -> path.replaceFirst('^:', '').replace(':', '-') }
@@ -199,7 +205,7 @@ tasks.register('bundleSdkAar') {
 
         // --- zip it ---------------------------------------------------------------------------
         out.mkdirs()
-        def aar = new File(out, "emvenhance-sdk-${version}.aar")
+        def aar = new File(out, "emvenhance-sdk-${version}${suffix}.aar")
         new ZipOutputStream(new FileOutputStream(aar)).withCloseable { zos ->
             stage.eachFileRecurse(groovy.io.FileType.FILES) { f ->
                 zos.putNextEntry(new ZipEntry(stage.toPath().relativize(f.toPath()).toString().replace(File.separator, '/')))
@@ -219,8 +225,8 @@ tasks.register('bundleSdkAar') {
                 }
             }
         }
-        new File(out, "emvenhance-sdk-${version}-dependencies.gradle").text =
-                "// Public libraries emvenhance-sdk-${version}.aar needs; add to the host's dependencies { }.\n" +
+        new File(out, "emvenhance-sdk-${version}${suffix}-dependencies.gradle").text =
+                "// Public libraries emvenhance-sdk-${version}${suffix}.aar needs; add to the host's dependencies { }.\n" +
                 deps.collect { k, v -> "implementation '${k}:${v}'" }.join('\n') + '\n'
 
         logger.lifecycle("Single SDK AAR: ${aar} (${(aar.length() / 1024 / 1024).round(1)} MB)")
