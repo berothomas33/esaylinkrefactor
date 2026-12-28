@@ -7,8 +7,100 @@ SDK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 DIST="$SDK_DIR/dist"
 PROPS="$SDK_DIR/gradle.properties"
 
+# Gradle 8.2 + AGP 8.2.2 target JDK 17 (officially supports 17..20; <17 fails AGP, 21+/26 crashes Gradle).
+PREFERRED_JDK_MAJOR=17
+MIN_JDK_MAJOR=17
+MAX_JDK_MAJOR=20
+
+detect_os() {
+  case "$(uname -s 2>/dev/null || echo unknown)" in
+    MINGW*|MSYS*|CYGWIN*) echo "windows" ;;
+    Darwin*)              echo "macos" ;;
+    Linux*)               echo "linux" ;;
+    *)                    echo "unknown" ;;
+  esac
+}
+
+OS_TYPE="$(detect_os)"
+
+to_posix_path() {
+  local p="${1:-}"
+  p="${p//$'\r'/}"
+  # Trim leading/trailing whitespace
+  p="${p#"${p%%[![:space:]]*}"}"
+  p="${p%"${p##*[![:space:]]}"}"
+  # Strip surrounding quotes if present (common in Windows env vars)
+  if [[ "$p" == \"*\" && ${#p} -ge 2 ]]; then
+    p="${p:1:${#p}-2}"
+  elif [[ "$p" == \'*\' && ${#p} -ge 2 ]]; then
+    p="${p:1:${#p}-2}"
+  fi
+  [[ -z "$p" ]] && return 0
+
+  if [[ "$OS_TYPE" == "windows" ]] && command -v cygpath >/dev/null 2>&1; then
+    # Convert Windows paths (C:\..., C:/..., \\server\...) to POSIX
+    if [[ "$p" =~ ^[A-Za-z]:[/\\] || "$p" == *\\* ]]; then
+      p="$(cygpath -u "$p" 2>/dev/null || echo "$p")"
+    fi
+  fi
+
+  # Strip trailing slashes (except root "/")
+  while [[ ${#p} -gt 1 && "$p" == */ ]]; do
+    p="${p%/}"
+  done
+  printf '%s' "$p"
+}
+
+to_gradle_path() {
+  local p="${1:-}"
+  if [[ "$OS_TYPE" == "windows" ]] && command -v cygpath >/dev/null 2>&1; then
+    # Mixed format (C:/Users/...) avoids both backslash-escaping and MSYS2 path-mangling
+    cygpath -m "$p" 2>/dev/null || printf '%s' "$p"
+  else
+    printf '%s' "$p"
+  fi
+}
+
+# Reads a key from a Java .properties file and unescapes \: \\ \= etc.
+read_java_prop() {
+  local file="$1" key="$2"
+  [[ -f "$file" ]] || return 1
+  tr -d '\r' < "$file" | awk -v k="$key" '
+    function unescape(s,   out, i, c, n) {
+      out = ""; n = length(s)
+      for (i = 1; i <= n; i++) {
+        c = substr(s, i, 1)
+        if (c == "\\" && i < n) {
+          i++
+          out = out substr(s, i, 1)
+        } else {
+          out = out c
+        }
+      }
+      return out
+    }
+    /^[[:space:]]*[#!]/ { next }
+    {
+      line = $0
+      sub(/^[[:space:]]+/, "", line)
+      pos = index(line, "=")
+      if (pos == 0) next
+      lhs = substr(line, 1, pos - 1)
+      gsub(/[[:space:]]+$/, "", lhs)
+      if (lhs == k) {
+        rhs = substr(line, pos + 1)
+        sub(/^[[:space:]]+/, "", rhs)
+        sub(/[[:space:]]+$/, "", rhs)
+        val = unescape(rhs)
+        found = 1
+      }
+    }
+    END { if (found) print val }
+  '
+}
+
 read_version() {
-  tr -d '\r' < "$PROPS" | awk '/^[[:space:]]*sdkVersion[[:space:]]*=/{sub(/^[^=]*=/, ""); gsub(/^[[:space:]]+|[[:space:]]+$/, ""); v=$0} END{print v}'
+  read_java_prop "$PROPS" "sdkVersion"
 }
 
 show_help() {
@@ -26,16 +118,15 @@ Usage:
   ./buildAar                  Build using sdkVersion from gradle.properties${current_ver:+ (currently $current_ver)}
   ./buildAar -v 1.0.5         Set sdkVersion=1.0.5 in gradle.properties and build it
   ./buildAar --clean          Run 'gradle clean' before bundling
-  ./buildAar --debug          Build the debug AAR (APDU trace and PAX logs in logcat)
+  ./buildAar --jdk <path>     Use a specific JDK 17 installation
   ./buildAar --help           Show this help message
 
 Options:
   -v, --version <ver>   Update sdkVersion in gradle.properties and build that version.
                         Persists so subsequent ./buildAar and ./gradlew runs use it.
       --clean           Run Gradle clean before bundleSdkAar.
-      --debug           Merge the modules' debug AARs (BuildConfig.DEBUG = true), so the
-                        APDU trace (adb logcat -s ApduTrace) and the PAX logs write to
-                        logcat inside the host app. Files end in -debug. For testing only.
+      --jdk <path>      Explicit path to a JDK 17 (17-20) installation directory.
+      --no-download     Do not auto-download portable Temurin JDK 17 if none is found.
   -h, --help            Show this help message and exit.
 
 Versioning:
@@ -43,19 +134,578 @@ Versioning:
   Change it either by editing gradle.properties directly or via ./buildAar -v <ver>.
 
 Outputs:
-  ./dist/emvenhance-sdk-<version>.aar                    (-debug.aar with --debug)
-  ./dist/emvenhance-sdk-<version>-dependencies.gradle    (-debug-dependencies.gradle with --debug)
+  ./dist/emvenhance-sdk-<version>.aar
+  ./dist/emvenhance-sdk-<version>-dependencies.gradle
   ./build/sdk-aar/  (intermediate Gradle output; cleared each run for a fresh merge)
 
-Notes:
-  - Requires JDK 17 (auto-detected on macOS if JAVA_HOME is not already JDK 17).
+Environment adaptation:
+  - Automatically finds a local JDK 17 across Windows (Git Bash), macOS, and Linux
+    (checking JAVA_HOME, Android Studio's .gradle/config.properties, ~/.jdks,
+    standard JDK install folders, and Windows Registry) even when system Java is
+    JDK 21/25/26 or JDK 8/11.
+  - If no local JDK 17 is installed, automatically downloads a portable Eclipse
+    Temurin JDK 17 into ~/.jdks/temurin-17 (once; cached for all future runs).
+  - Auto-detects the Android SDK if local.properties and ANDROID_HOME are unset.
   - Can be invoked from any directory; paths resolve relative to the script.
 EOF
 }
 
+# Extracts the major integer version (e.g. 8, 11, 17, 21, 26) from a version string like "17.0.14" or "1.8.0_402".
+parse_java_major() {
+  local raw="${1:-}"
+  raw="${raw//\"/}"
+  raw="${raw//$'\r'/}"
+  if [[ "$raw" =~ ^1\.([0-9]+) ]]; then
+    printf '%s' "${BASH_REMATCH[1]}"
+    return 0
+  elif [[ "$raw" =~ ^([0-9]+) ]]; then
+    printf '%s' "${BASH_REMATCH[1]}"
+    return 0
+  fi
+  return 1
+}
+
+# Prints "<major> <full_version>" if $1 is a valid full JDK (has java + javac), else returns 1.
+inspect_jdk() {
+  local dir
+  dir="$(to_posix_path "${1:-}")"
+  [[ -n "$dir" && -d "$dir" ]] || return 1
+
+  # Must be a full JDK (bundleSdkAar invokes javac to compile R shims)
+  local java_bin="" javac_bin=""
+  if [[ -x "$dir/bin/java" ]]; then
+    java_bin="$dir/bin/java"
+  elif [[ -x "$dir/bin/java.exe" ]]; then
+    java_bin="$dir/bin/java.exe"
+  else
+    return 1
+  fi
+
+  if [[ -x "$dir/bin/javac" ]]; then
+    javac_bin="$dir/bin/javac"
+  elif [[ -x "$dir/bin/javac.exe" ]]; then
+    javac_bin="$dir/bin/javac.exe"
+  else
+    return 1
+  fi
+
+  local full_ver="" major=""
+  # Fast path: read the `release` file (avoids launching a JVM per candidate directory)
+  if [[ -r "$dir/release" ]]; then
+    full_ver="$(tr -d '\r' < "$dir/release" | awk -F= '/^JAVA_VERSION=/{gsub(/^"|"$/, "", $2); print $2; exit}')"
+    if [[ -n "$full_ver" ]]; then
+      major="$(parse_java_major "$full_ver" || true)"
+    fi
+  fi
+
+  # Fallback: ask java -version directly
+  if [[ -z "$major" ]]; then
+    local out
+    out="$("$java_bin" -version 2>&1 || true)"
+    full_ver="$(printf '%s\n' "$out" | awk -F'"' '/version "/{print $2; exit}')"
+    if [[ -n "$full_ver" ]]; then
+      major="$(parse_java_major "$full_ver" || true)"
+    fi
+  fi
+
+  [[ -n "$major" ]] || return 1
+  printf '%s %s' "$major" "${full_ver:-$major}"
+}
+
+# Tracks best found JDKs while scanning candidates
+CHOSEN_JDK=""
+CHOSEN_JDK_VER=""
+FALLBACK_JDK=""
+FALLBACK_JDK_VER=""
+SEEN_REJECTED=()
+
+try_jdk_candidate() {
+  local raw="${1:-}"
+  [[ -n "$raw" ]] || return 1
+  local dir
+  dir="$(to_posix_path "$raw")"
+  [[ -n "$dir" && -d "$dir" ]] || return 1
+
+  # Handle macOS .jdk bundles passed without /Contents/Home
+  if [[ ! -d "$dir/bin" && -d "$dir/Contents/Home/bin" ]]; then
+    dir="$dir/Contents/Home"
+  fi
+
+  local info major ver
+  if ! info="$(inspect_jdk "$dir")"; then
+    return 1
+  fi
+  major="${info%% *}"
+  ver="${info#* }"
+
+  if [[ "$major" -eq "$PREFERRED_JDK_MAJOR" ]]; then
+    CHOSEN_JDK="$dir"
+    CHOSEN_JDK_VER="$ver"
+    return 0
+  fi
+
+  if [[ -z "$FALLBACK_JDK" && "$major" -ge "$MIN_JDK_MAJOR" && "$major" -le "$MAX_JDK_MAJOR" ]]; then
+    FALLBACK_JDK="$dir"
+    FALLBACK_JDK_VER="$ver"
+  elif [[ ${#SEEN_REJECTED[@]} -lt 6 ]]; then
+    SEEN_REJECTED+=("JDK $ver at $dir")
+  fi
+  return 1
+}
+
+# Queries Windows Registry for JDK installations (catches custom drives like D:\Java\jdk-17)
+scan_windows_registry_jdks() {
+  command -v reg.exe >/dev/null 2>&1 || return 1
+  local keys=(
+    'HKLM\SOFTWARE\JavaSoft\JDK'
+    'HKLM\SOFTWARE\Eclipse Adoptium\JDK'
+    'HKLM\SOFTWARE\AdoptOpenJDK\JDK'
+    'HKLM\SOFTWARE\Microsoft\JDK'
+    'HKLM\SOFTWARE\Azul Systems\Zulu'
+    'HKLM\SOFTWARE\Amazon\Corretto'
+    'HKLM\SOFTWARE\BellSoft\Liberica'
+    'HKLM\SOFTWARE\Android Studio'
+  )
+  local key path
+  for key in "${keys[@]}"; do
+    while IFS= read -r path; do
+      [[ -n "$path" ]] || continue
+      if [[ "$key" == *'Android Studio' ]]; then
+        try_jdk_candidate "$path/jbr" && return 0
+        try_jdk_candidate "$path/jre" && return 0
+      else
+        try_jdk_candidate "$path" && return 0
+      fi
+    done < <(
+      MSYS_NO_PATHCONV=1 reg.exe query "$key" /s 2>/dev/null \
+        | tr -d '\r' \
+        | awk '/^[[:space:]]*(JavaHome|Path|InstallationPath)[[:space:]]+REG_SZ[[:space:]]+/ {
+            sub(/^[[:space:]]*(JavaHome|Path|InstallationPath)[[:space:]]+REG_SZ[[:space:]]+/, "")
+            print
+          }'
+    )
+  done
+  return 1
+}
+
+# Downloads a portable Eclipse Temurin JDK 17 into ~/.jdks/temurin-17 (cached for all future runs)
+download_portable_jdk17() {
+  local api_os api_arch ext
+  case "$OS_TYPE" in
+    windows) api_os="windows"; ext="zip" ;;
+    macos)   api_os="mac";     ext="tar.gz" ;;
+    linux)   api_os="linux";   ext="tar.gz" ;;
+    *)
+      echo "ERROR: Auto-download is not supported on OS '$(uname -s 2>/dev/null || echo unknown)'." >&2
+      return 1
+      ;;
+  esac
+
+  case "$(uname -m 2>/dev/null || echo x86_64)" in
+    aarch64|arm64) api_arch="aarch64" ;;
+    x86_64|amd64|x64) api_arch="x64" ;;
+    *)
+      echo "ERROR: Auto-download is not supported on architecture '$(uname -m 2>/dev/null || echo unknown)'." >&2
+      return 1
+      ;;
+  esac
+
+  local base_home="$HOME"
+  if [[ "$OS_TYPE" == "windows" && -n "${USERPROFILE:-}" ]]; then
+    base_home="$(to_posix_path "$USERPROFILE")"
+  fi
+  local jdks_dir="$base_home/.jdks"
+  local target_dir="$jdks_dir/temurin-17"
+
+  # Double-check in case another run already cached it
+  if try_jdk_candidate "$target_dir"; then
+    return 0
+  fi
+
+  local url="https://api.adoptium.net/v3/binary/latest/17/ga/${api_os}/${api_arch}/jdk/hotspot/normal/eclipse"
+  mkdir -p "$jdks_dir"
+  local tmp_dir
+  tmp_dir="$(mktemp -d "$jdks_dir/.temurin-17-tmp.XXXXXX")"
+  local archive="$tmp_dir/jdk17.$ext"
+  local extract_dir="$tmp_dir/extract"
+  mkdir -p "$extract_dir"
+
+  cleanup_dl() { rm -rf "$tmp_dir"; }
+  trap cleanup_dl EXIT
+
+  echo "==> No local JDK 17 found. Downloading portable Eclipse Temurin JDK 17 (one-time cache)..."
+  echo "    Source: $url"
+  echo "    Target: $target_dir"
+
+  if command -v curl >/dev/null 2>&1; then
+    if ! curl -fL --retry 2 --connect-timeout 20 --progress-bar -o "$archive" "$url"; then
+      echo "ERROR: Failed to download JDK 17 from Adoptium." >&2
+      cleanup_dl; trap - EXIT
+      return 1
+    fi
+  elif [[ "$OS_TYPE" == "windows" ]] && command -v powershell.exe >/dev/null 2>&1; then
+    local win_archive
+    win_archive="$(to_gradle_path "$archive")"
+    if ! powershell.exe -NoProfile -Command "Invoke-WebRequest -Uri '$url' -OutFile '$win_archive' -UseBasicParsing"; then
+      echo "ERROR: Failed to download JDK 17 via PowerShell." >&2
+      cleanup_dl; trap - EXIT
+      return 1
+    fi
+  else
+    echo "ERROR: Neither curl nor PowerShell is available to download JDK 17." >&2
+    cleanup_dl; trap - EXIT
+    return 1
+  fi
+
+  echo "==> Extracting JDK 17..."
+  if [[ "$ext" == "zip" ]]; then
+    if command -v unzip >/dev/null 2>&1; then
+      unzip -q "$archive" -d "$extract_dir"
+    elif command -v tar >/dev/null 2>&1; then
+      tar -xf "$archive" -C "$extract_dir"
+    elif [[ "$OS_TYPE" == "windows" ]] && command -v powershell.exe >/dev/null 2>&1; then
+      powershell.exe -NoProfile -Command "Expand-Archive -Path '$(to_gradle_path "$archive")' -DestinationPath '$(to_gradle_path "$extract_dir")' -Force"
+    else
+      echo "ERROR: No unzip/tar tool available to extract $archive." >&2
+      cleanup_dl; trap - EXIT
+      return 1
+    fi
+  else
+    tar -xzf "$archive" -C "$extract_dir"
+  fi
+
+  # Find the top-level extracted JDK directory
+  local extracted_root="" candidate
+  shopt -s nullglob
+  for candidate in "$extract_dir"/*; do
+    if [[ -d "$candidate/Contents/Home/bin" ]]; then
+      extracted_root="$candidate/Contents/Home"
+      break
+    elif [[ -d "$candidate/bin" ]]; then
+      extracted_root="$candidate"
+      break
+    fi
+  done
+  shopt -u nullglob
+
+  if [[ -z "$extracted_root" ]] || ! inspect_jdk "$extracted_root" >/dev/null; then
+    echo "ERROR: Downloaded archive did not contain a valid JDK 17." >&2
+    cleanup_dl; trap - EXIT
+    return 1
+  fi
+
+  rm -rf "$target_dir"
+  mv "$extracted_root" "$target_dir"
+  cleanup_dl
+  trap - EXIT
+
+  try_jdk_candidate "$target_dir"
+}
+
+resolve_jdk() {
+  local explicit_jdk="${1:-}"
+  local allow_download="${2:-1}"
+
+  # 1. Explicit --jdk flag
+  if [[ -n "$explicit_jdk" ]]; then
+    local norm info major ver
+    norm="$(to_posix_path "$explicit_jdk")"
+    if [[ ! -d "$norm/bin" && -d "$norm/Contents/Home/bin" ]]; then
+      norm="$norm/Contents/Home"
+    fi
+    if ! info="$(inspect_jdk "$norm")"; then
+      echo "ERROR: --jdk path is not a valid JDK (must contain bin/java and bin/javac): $explicit_jdk" >&2
+      exit 1
+    fi
+    major="${info%% *}"
+    ver="${info#* }"
+    if [[ "$major" -lt "$MIN_JDK_MAJOR" || "$major" -gt "$MAX_JDK_MAJOR" ]]; then
+      echo "ERROR: --jdk points to JDK $ver, but Gradle 8.2 / AGP 8.2.2 requires JDK $MIN_JDK_MAJOR..$MAX_JDK_MAJOR (recommended: JDK $PREFERRED_JDK_MAJOR)." >&2
+      exit 1
+    fi
+    CHOSEN_JDK="$norm"
+    CHOSEN_JDK_VER="$ver"
+    return 0
+  fi
+
+  # 2. Current JAVA_HOME (if already JDK 17)
+  if [[ -n "${JAVA_HOME:-}" ]]; then
+    try_jdk_candidate "$JAVA_HOME" && return 0
+  fi
+
+  # 3. Project's Android Studio Gradle JDK (.gradle/config.properties -> java.home)
+  local prop_jdk
+  prop_jdk="$(read_java_prop "$SDK_DIR/.gradle/config.properties" "java.home" || true)"
+  [[ -n "$prop_jdk" ]] && try_jdk_candidate "$prop_jdk" && return 0
+
+  # 4. Project & user gradle.properties (org.gradle.java.home)
+  local gradle_user_home
+  gradle_user_home="$(to_posix_path "${GRADLE_USER_HOME:-$HOME/.gradle}")"
+  for prop_file in "$SDK_DIR/gradle.properties" "$gradle_user_home/gradle.properties"; do
+    prop_jdk="$(read_java_prop "$prop_file" "org.gradle.java.home" || true)"
+    [[ -n "$prop_jdk" ]] && try_jdk_candidate "$prop_jdk" && return 0
+  done
+
+  # 5. `java` currently in PATH (resolve symlink -> parent of bin/)
+  local java_on_path real_java
+  if java_on_path="$(command -v java 2>/dev/null)"; then
+    real_java="$(readlink -f "$java_on_path" 2>/dev/null || echo "$java_on_path")"
+    try_jdk_candidate "$(dirname "$(dirname "$real_java")")" && return 0
+  fi
+
+  # 6. IDE / Gradle / version-manager JDK caches (cross-platform)
+  local home_roots=("$HOME")
+  if [[ "$OS_TYPE" == "windows" && -n "${USERPROFILE:-}" ]]; then
+    local up
+    up="$(to_posix_path "$USERPROFILE")"
+    [[ "$up" != "$HOME" ]] && home_roots+=("$up")
+  fi
+
+  local h d
+  for h in "${home_roots[@]}"; do
+    for d in \
+      "$h/.jdks" \
+      "$h/.gradle/jdks" \
+      "$h/.sdkman/candidates/java" \
+      "$h/.asdf/installs/java" \
+      "$h/.local/share/mise/installs/java" \
+      "$h/.jabba/jdk" \
+      "$h/.jenv/versions"; do
+      [[ -d "$d" ]] || continue
+      shopt -s nullglob
+      local sub
+      for sub in "$d"/* "$d"/*/*; do
+        if [[ -d "$sub" ]] && try_jdk_candidate "$sub"; then
+          shopt -u nullglob
+          return 0
+        fi
+      done
+      shopt -u nullglob
+    done
+  done
+
+  if [[ -d "$gradle_user_home/jdks" ]]; then
+    shopt -s nullglob
+    local sub
+    for sub in "$gradle_user_home/jdks"/* "$gradle_user_home/jdks"/*/*; do
+      if [[ -d "$sub" ]] && try_jdk_candidate "$sub"; then
+        shopt -u nullglob
+        return 0
+      fi
+    done
+    shopt -u nullglob
+  fi
+
+  # 7. OS-specific standard install locations
+  case "$OS_TYPE" in
+    windows)
+      local pf_list=()
+      [[ -n "${PROGRAMFILES:-}" ]] && pf_list+=("$(to_posix_path "$PROGRAMFILES")")
+      [[ -d "/c/Program Files" ]] && pf_list+=("/c/Program Files")
+      [[ -d "/c/Program Files (x86)" ]] && pf_list+=("/c/Program Files (x86)")
+
+      local pf vendor sub
+      for pf in "${pf_list[@]}"; do
+        [[ -d "$pf" ]] || continue
+        for vendor in \
+          "Java" "Eclipse Adoptium" "AdoptOpenJDK" "Microsoft" "Zulu" \
+          "Amazon Corretto" "BellSoft" "Semeru" "SapMachine" "JetBrains" "OpenJDK"; do
+          [[ -d "$pf/$vendor" ]] || continue
+          shopt -s nullglob
+          for sub in "$pf/$vendor"/*; do
+            if [[ -d "$sub" ]] && try_jdk_candidate "$sub"; then
+              shopt -u nullglob
+              return 0
+            fi
+          done
+          shopt -u nullglob
+        done
+        shopt -s nullglob
+        for sub in "$pf/Android/Android Studio"*/jbr "$pf/Android/Android Studio"*/jre; do
+          if [[ -d "$sub" ]] && try_jdk_candidate "$sub"; then
+            shopt -u nullglob
+            return 0
+          fi
+        done
+        shopt -u nullglob
+      done
+
+      if [[ -n "${LOCALAPPDATA:-}" ]]; then
+        local lad
+        lad="$(to_posix_path "$LOCALAPPDATA")"
+        shopt -s nullglob
+        for sub in \
+          "$lad/Programs/Android Studio"*/jbr \
+          "$lad/Programs/Eclipse Adoptium"/* \
+          "$lad/Programs/Java"/* \
+          "$lad/JetBrains/Toolbox/apps/AndroidStudio"*/*/jbr \
+          "$lad/JetBrains/Toolbox/apps/AndroidStudio"*/*/*/jbr; do
+          if [[ -d "$sub" ]] && try_jdk_candidate "$sub"; then
+            shopt -u nullglob
+            return 0
+          fi
+        done
+        shopt -u nullglob
+      fi
+
+      for h in "${home_roots[@]}"; do
+        shopt -s nullglob
+        for sub in \
+          "$h/scoop/apps/"*jdk*/current \
+          "$h/scoop/apps/"*temurin*/current \
+          "$h/scoop/apps/"*corretto*/current \
+          "$h/scoop/apps/"*zulu*/current \
+          "/c/ProgramData/chocolatey/lib/"*jdk*/tools/*; do
+          if [[ -d "$sub" ]] && try_jdk_candidate "$sub"; then
+            shopt -u nullglob
+            return 0
+          fi
+        done
+        shopt -u nullglob
+      done
+
+      scan_windows_registry_jdks && return 0
+      ;;
+
+    macos)
+      local jh
+      if jh="$(/usr/libexec/java_home -v 17 2>/dev/null)"; then
+        try_jdk_candidate "$jh" && return 0
+      fi
+      shopt -s nullglob
+      local sub
+      for sub in \
+        /Library/Java/JavaVirtualMachines/*/Contents/Home \
+        "$HOME/Library/Java/JavaVirtualMachines"/*/Contents/Home \
+        /opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home \
+        /usr/local/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home \
+        "/Applications/Android Studio"*.app/Contents/jbr/Contents/Home \
+        "$HOME/Applications/Android Studio"*.app/Contents/jbr/Contents/Home; do
+        if [[ -d "$sub" ]] && try_jdk_candidate "$sub"; then
+          shopt -u nullglob
+          return 0
+        fi
+      done
+      shopt -u nullglob
+      ;;
+
+    linux)
+      shopt -s nullglob
+      local sub
+      for sub in \
+        /usr/lib/jvm/* \
+        /opt/java/* \
+        /opt/jdk* \
+        /opt/android-studio*/jbr \
+        "$HOME/android-studio"*/jbr \
+        "$HOME/.local/share/JetBrains/Toolbox/apps/AndroidStudio"*/*/jbr; do
+        if [[ -d "$sub" ]] && try_jdk_candidate "$sub"; then
+          shopt -u nullglob
+          return 0
+        fi
+      done
+      shopt -u nullglob
+      ;;
+  esac
+
+  # 8. No local JDK 17 found: auto-download portable Temurin JDK 17 (if allowed)
+  if [[ "$allow_download" -eq 1 ]]; then
+    if download_portable_jdk17; then
+      return 0
+    fi
+    echo "WARNING: Auto-download of JDK 17 failed; checking compatible fallbacks..." >&2
+  fi
+
+  # 9. Fallback to any locally installed JDK in Gradle 8.2's supported range (18..20)
+  if [[ -n "$FALLBACK_JDK" ]]; then
+    echo "WARNING: JDK 17 not found; falling back to compatible JDK $FALLBACK_JDK_VER at $FALLBACK_JDK" >&2
+    CHOSEN_JDK="$FALLBACK_JDK"
+    CHOSEN_JDK_VER="$FALLBACK_JDK_VER"
+    return 0
+  fi
+
+  # 10. Nothing compatible found — print clear, actionable guidance
+  echo >&2
+  echo "ERROR: Could not find a compatible JDK (required: JDK $PREFERRED_JDK_MAJOR; Gradle 8.2 / AGP 8.2.2 supports $MIN_JDK_MAJOR..$MAX_JDK_MAJOR)." >&2
+  if [[ ${#SEEN_REJECTED[@]} -gt 0 ]]; then
+    echo "       Detected incompatible JDK(s):" >&2
+    local item
+    for item in "${SEEN_REJECTED[@]}"; do
+      echo "         - $item" >&2
+    done
+  fi
+  echo >&2
+  echo "How to fix (pick one):" >&2
+  echo "  1. In Android Studio: Settings -> Build, Execution, Deployment -> Build Tools -> Gradle" >&2
+  echo "     -> Gradle JDK -> Download JDK -> Version 17 (e.g. JetBrains Runtime / Temurin 17)." >&2
+  echo "     Then re-run ./buildAar (it will detect it automatically)." >&2
+  echo "  2. Install Eclipse Temurin JDK 17 (https://adoptium.net/temurin/releases/?version=17)" >&2
+  echo "     and re-run ./buildAar." >&2
+  echo "  3. Pass an existing JDK 17 path explicitly: ./buildAar --jdk \"/path/to/jdk-17\"" >&2
+  exit 1
+}
+
+resolve_android_sdk() {
+  # If local.properties already points to a valid SDK dir, Gradle will use it directly.
+  local local_sdk
+  local_sdk="$(read_java_prop "$SDK_DIR/local.properties" "sdk.dir" || true)"
+  if [[ -n "$local_sdk" ]]; then
+    local local_sdk_posix
+    local_sdk_posix="$(to_posix_path "$local_sdk")"
+    if [[ -d "$local_sdk_posix" ]]; then
+      return 0
+    fi
+  fi
+
+  # Otherwise check ANDROID_HOME / ANDROID_SDK_ROOT
+  local env_sdk
+  for env_sdk in "${ANDROID_HOME:-}" "${ANDROID_SDK_ROOT:-}"; do
+    if [[ -n "$env_sdk" ]]; then
+      local env_sdk_posix
+      env_sdk_posix="$(to_posix_path "$env_sdk")"
+      if [[ -d "$env_sdk_posix" ]]; then
+        export ANDROID_HOME="$env_sdk_posix"
+        export ANDROID_SDK_ROOT="$env_sdk_posix"
+        return 0
+      fi
+    fi
+  done
+
+  # Auto-detect standard Android SDK install locations
+  local candidates=()
+  case "$OS_TYPE" in
+    windows)
+      [[ -n "${LOCALAPPDATA:-}" ]] && candidates+=("$(to_posix_path "$LOCALAPPDATA")/Android/Sdk")
+      [[ -n "${USERPROFILE:-}" ]] && candidates+=("$(to_posix_path "$USERPROFILE")/AppData/Local/Android/Sdk")
+      candidates+=("$HOME/AppData/Local/Android/Sdk" "/c/Android/Sdk")
+      ;;
+    macos)
+      candidates+=("$HOME/Library/Android/sdk")
+      ;;
+    linux)
+      candidates+=("$HOME/Android/Sdk" "/opt/android-sdk")
+      ;;
+  esac
+
+  local c
+  for c in "${candidates[@]}"; do
+    if [[ -d "$c" ]]; then
+      export ANDROID_HOME="$c"
+      export ANDROID_SDK_ROOT="$c"
+      echo "==> ANDROID_HOME=$ANDROID_HOME (auto-detected)"
+      return 0
+    fi
+  done
+
+  echo "ERROR: Android SDK not found (no valid sdk.dir in local.properties and ANDROID_HOME is unset)." >&2
+  echo "       Open the project once in Android Studio to generate local.properties, or set ANDROID_HOME." >&2
+  exit 1
+}
+
 VERSION=""
 CLEAN=0
-DEBUG=0
+EXPLICIT_JDK=""
+ALLOW_DOWNLOAD=1
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -65,9 +715,15 @@ while [[ $# -gt 0 ]]; do
         exit 1
       fi
       VERSION="$2"; shift 2 ;;
-    --clean)   CLEAN=1; shift ;;
-    --debug)   DEBUG=1; shift ;;
-    -h|--help) show_help; exit 0 ;;
+    --clean)       CLEAN=1; shift ;;
+    --jdk)
+      if [[ $# -lt 2 || -z "$2" || "$2" == -* ]]; then
+        echo "ERROR: $1 requires a JDK directory path (e.g., ./buildAar --jdk \"C:/Program Files/Java/jdk-17\")" >&2
+        exit 1
+      fi
+      EXPLICIT_JDK="$2"; shift 2 ;;
+    --no-download) ALLOW_DOWNLOAD=0; shift ;;
+    -h|--help)     show_help; exit 0 ;;
     *) echo "Unknown option: $1 (try ./buildAar --help)" >&2; exit 1 ;;
   esac
 done
@@ -100,18 +756,16 @@ else
   fi
 fi
 
-# AGP 8.2 needs JDK 17. Pick it up automatically on macOS if JAVA_HOME isn't already 17.
-if ! "${JAVA_HOME:-/usr}/bin/java" -version 2>&1 | grep -q 'version "17'; then
-  if JH=$(/usr/libexec/java_home -v 17 2>/dev/null); then
-    export JAVA_HOME="$JH"
-  elif [[ -d "/Applications/Android Studio.app/Contents/jbr/Contents/Home" ]]; then
-    export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"
-  fi
-fi
-echo "==> JAVA_HOME=${JAVA_HOME:-<system default>}"
+resolve_jdk "$EXPLICIT_JDK" "$ALLOW_DOWNLOAD"
+resolve_android_sdk
+
+export JAVA_HOME="$CHOSEN_JDK"
+export PATH="$CHOSEN_JDK/bin:$PATH"
+GRADLE_JAVA_HOME="$(to_gradle_path "$CHOSEN_JDK")"
+echo "==> JDK: $CHOSEN_JDK_VER ($GRADLE_JAVA_HOME)"
 
 cd "$SDK_DIR"
-chmod +x ./gradlew
+chmod +x ./gradlew 2>/dev/null || true
 
 # bundleSdkAar declares outputs but no inputs, so Gradle marks it UP-TO-DATE whenever the output
 # dir is untouched — even after module code changed. Removing it forces a fresh merge.
@@ -121,20 +775,12 @@ TASKS=()
 [[ $CLEAN -eq 1 ]] && TASKS+=(clean)
 TASKS+=(bundleSdkAar)
 
-# --debug: bundleSdkAar merges the debug AARs and names the files ...-debug (bundle-sdk-aar.gradle).
-PROPS_ARGS=(-PsdkVersion="$VERSION")
-SUFFIX=""
-if [[ $DEBUG -eq 1 ]]; then
-  PROPS_ARGS+=(-PsdkDebug)
-  SUFFIX="-debug"
-fi
-
-echo "==> ./gradlew ${TASKS[*]} ${PROPS_ARGS[*]}"
-./gradlew "${TASKS[@]}" "${PROPS_ARGS[@]}"
+echo "==> ./gradlew ${TASKS[*]} -PsdkVersion=$VERSION"
+./gradlew "${TASKS[@]}" "-Dorg.gradle.java.home=$GRADLE_JAVA_HOME" -PsdkVersion="$VERSION"
 
 OUT="$SDK_DIR/build/sdk-aar"
-AAR="$OUT/emvenhance-sdk-$VERSION$SUFFIX.aar"
-DEPS="$OUT/emvenhance-sdk-$VERSION$SUFFIX-dependencies.gradle"
+AAR="$OUT/emvenhance-sdk-$VERSION.aar"
+DEPS="$OUT/emvenhance-sdk-$VERSION-dependencies.gradle"
 [[ -f "$AAR" ]] || { echo "ERROR: $AAR was not produced" >&2; exit 1; }
 
 mkdir -p "$DIST"
