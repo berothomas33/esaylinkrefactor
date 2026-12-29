@@ -19,6 +19,12 @@ android {
         targetCompatibility JavaVersion.VERSION_17
     }
 
+    testOptions {
+        // android.util.Log (PAX's LogUtils, ContactProcess's debug logs) returns defaults
+        // instead of throwing, as in :core and :easylink-sdk.
+        unitTests.returnDefaultValues = true
+    }
+
     buildFeatures {
         buildConfig true // BuildConfig.DEBUG (PaxEmvBehavior's app-select dialog)
     }

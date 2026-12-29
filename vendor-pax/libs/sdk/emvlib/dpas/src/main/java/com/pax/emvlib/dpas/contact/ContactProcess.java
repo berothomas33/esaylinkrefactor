@@ -353,19 +353,7 @@ public class ContactProcess extends BaseContactProcess {
     public TransResult completeTransProcess(IssuerRspData issuerRspData) {
         TransResult completeTransResult = new TransResult(RetCode.EMV_OK, TransResultEnum.RESULT_ONLINE_CARD_DENIED, CvmResultEnum.CVM_NO_CVM);
         ACType acType = new ACType();
-        if (issuerRspData.getAuthCode().length != 0) {
-            LogUtils.i(TAG, "");
-            setTlv(0x89, issuerRspData.getAuthCode());
-            if (enableDebugLog) {
-                LogUtils.i(TAG, "auth code(89):" + ConvertUtils.bcd2Str(issuerRspData.getAuthCode()));
-            }
-        }
-        if (issuerRspData.getAuthData().length != 0) {
-            setTlv(0x91, issuerRspData.getAuthData());
-            if (enableDebugLog) {
-                LogUtils.i(TAG, "auth data(91):" + ConvertUtils.bcd2Str(issuerRspData.getAuthData()));
-            }
-        }
+        setIssuerResponseTags(issuerRspData);
         if (enableDebugLog) {
             LogUtils.i(TAG, "online result:" + issuerRspData.getOnlineResult());
             LogUtils.i(TAG, "issuer script:" + ConvertUtils.bcd2Str(issuerRspData.getScript()));
@@ -404,6 +392,33 @@ public class ContactProcess extends BaseContactProcess {
             return new byte[0];
         }
         return Arrays.copyOfRange(value.data, 0, value.length);
+    }
+
+    /**
+     * The bank's answer as the card reads it in the 2nd GENERATE AC (its CDOL2): 8A the response
+     * code (ARC), 89 the auth code, 91 the issuer authentication data. Only what the bank sent is
+     * written. Without 8A the kernel sends the card its own default ("Z1"), and a card that follows
+     * the ARC declines (AAC) a sale the bank approved.
+     */
+    protected void setIssuerResponseTags(IssuerRspData issuerRspData) {
+        if (issuerRspData.getRespCode().length != 0) {
+            setTlv(TagsTable.AUTH_RESP_CODE, issuerRspData.getRespCode());
+            if (enableDebugLog) {
+                LogUtils.i(TAG, "response code(8A):" + ConvertUtils.bcd2Str(issuerRspData.getRespCode()));
+            }
+        }
+        if (issuerRspData.getAuthCode().length != 0) {
+            setTlv(0x89, issuerRspData.getAuthCode());
+            if (enableDebugLog) {
+                LogUtils.i(TAG, "auth code(89):" + ConvertUtils.bcd2Str(issuerRspData.getAuthCode()));
+            }
+        }
+        if (issuerRspData.getAuthData().length != 0) {
+            setTlv(0x91, issuerRspData.getAuthData());
+            if (enableDebugLog) {
+                LogUtils.i(TAG, "auth data(91):" + ConvertUtils.bcd2Str(issuerRspData.getAuthData()));
+            }
+        }
     }
 
     /**
