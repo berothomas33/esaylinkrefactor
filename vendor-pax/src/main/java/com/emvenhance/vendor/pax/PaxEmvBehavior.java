@@ -1228,6 +1228,10 @@ public class PaxEmvBehavior extends AbstractEmvBehavior
 
     private static final long TRANSACTION_SEQUENCE_COUNTER = 0L;
 
+    private static byte[] amountOtherBcd() {
+        return ConvertUtils.strToBcdPaddingLeft(String.format(Locale.US, "%012d", AMOUNT_OTHER_MINOR));
+    }
+
     private byte runPreTransProcess(@NonNull TransactionConfig config, byte searchCardMode) {
         DeviceManager.getInstance().setIDevice(EmvDeviceImpl.getInstance());
         byte[] proc = ConvertHelper.getConvert().strToBcdPaddingRight(config.getProcCode());
@@ -1408,6 +1412,9 @@ public class PaxEmvBehavior extends AbstractEmvBehavior
         byte[] value = readKernelTlv(tag);
         if (value != null && value.length > 0) {
             return value;
+        }
+        if (tag == TagsTable.AMOUNT_OTHER) {
+            return amountOtherBcd();
         }
         byte[] fromTerminal = PaxTerminalTags.resolve(tag, terminalTagContext());
         if (fromTerminal != null) {
