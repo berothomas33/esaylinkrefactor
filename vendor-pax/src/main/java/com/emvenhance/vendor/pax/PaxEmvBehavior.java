@@ -966,6 +966,11 @@ public class PaxEmvBehavior extends AbstractEmvBehavior
     /** Runs the kernel up to the first GENERATE AC; true when the card goes to the host. */
     private boolean startContactTransProcess() {
         tx.transResult = kernel.contact.startTransProcess();
+        // Cardholder verification ends inside startTransProcess. The offline PIN pad stays up
+        // until closed (the PED verifies the PIN after enter() returns), so close it here: left
+        // open, it sits over the card screen while the bank answers, and the card screen
+        // closing under it leaks its window.
+        closePinPad();
         int resultCode = tx.transResult.getResultCode();
         TransResultEnum transResultEnum = tx.transResult.getTransResult();
         ez("4.4", "chip kernel (1st GENERATE AC): ret=" + resultCode
@@ -1050,13 +1055,17 @@ public class PaxEmvBehavior extends AbstractEmvBehavior
         return tx.transResult != null && tx.transResult.getTransResult() != null;
     }
 
-    private void finishContactStage() {
-        kernel.contact.registerEmvProcessListener(null);
-        PaxReaders.close(false);
+    private void closePinPad() {
         if (tx.activePinPad != null) {
             tx.activePinPad.dismiss();
             tx.activePinPad = null;
         }
+    }
+
+    private void finishContactStage() {
+        kernel.contact.registerEmvProcessListener(null);
+        PaxReaders.close(false);
+        closePinPad();
         if (!isRunning()) {
             noteResultNotReported();
             return;

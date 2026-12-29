@@ -381,11 +381,30 @@ final class PaxPinPad extends AbstractPinPadBehavior
     public void dismiss() {
         PinService.useCustomKeyboard(false);
         BaseApplication.postOnUiThread(() -> {
-            if (dialog != null) {
-                dialog.dismiss();
-                dialog = null;
+            Dialog shown = dialog;
+            dialog = null;
+            if (shown != null) {
+                dismissSafely(shown::dismiss);
             }
         });
+    }
+
+    /**
+     * Runs a dialog's dismiss and never lets it end the app. When the activity the pad was shown
+     * over has already closed, Android has removed the window ("leaked window") and
+     * Dialog.dismiss throws IllegalArgumentException (not attached to window manager) on the
+     * main thread, which kills the host app's process.
+     *
+     * @return false when the window was already gone
+     */
+    static boolean dismissSafely(Runnable dismiss) {
+        try {
+            dismiss.run();
+            return true;
+        } catch (IllegalArgumentException e) {
+            LogUtils.w(TAG, "PIN pad already gone with its activity: " + e.getMessage());
+            return false;
+        }
     }
 
     @Override
