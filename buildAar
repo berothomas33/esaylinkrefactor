@@ -118,6 +118,7 @@ Usage:
   ./buildAar                  Build using sdkVersion from gradle.properties${current_ver:+ (currently $current_ver)}
   ./buildAar -v 1.0.5         Set sdkVersion=1.0.5 in gradle.properties and build it
   ./buildAar --clean          Run 'gradle clean' before bundling
+  ./buildAar --debug          Build the debug AAR (APDU trace and PAX logs in logcat)
   ./buildAar --jdk <path>     Use a specific JDK 17 installation
   ./buildAar --help           Show this help message
 
@@ -125,6 +126,9 @@ Options:
   -v, --version <ver>   Update sdkVersion in gradle.properties and build that version.
                         Persists so subsequent ./buildAar and ./gradlew runs use it.
       --clean           Run Gradle clean before bundleSdkAar.
+      --debug           Merge the modules' debug AARs (BuildConfig.DEBUG = true), so the
+                        APDU trace (adb logcat -s ApduTrace) and the PAX logs write to
+                        logcat inside the host app. Files end in -debug. For testing only.
       --jdk <path>      Explicit path to a JDK 17 (17-20) installation directory.
       --no-download     Do not auto-download portable Temurin JDK 17 if none is found.
   -h, --help            Show this help message and exit.
@@ -134,8 +138,8 @@ Versioning:
   Change it either by editing gradle.properties directly or via ./buildAar -v <ver>.
 
 Outputs:
-  ./dist/emvenhance-sdk-<version>.aar
-  ./dist/emvenhance-sdk-<version>-dependencies.gradle
+  ./dist/emvenhance-sdk-<version>.aar                    (-debug.aar with --debug)
+  ./dist/emvenhance-sdk-<version>-dependencies.gradle    (-debug-dependencies.gradle with --debug)
   ./build/sdk-aar/  (intermediate Gradle output; cleared each run for a fresh merge)
 
 Environment adaptation:
@@ -704,6 +708,7 @@ resolve_android_sdk() {
 
 VERSION=""
 CLEAN=0
+DEBUG=0
 EXPLICIT_JDK=""
 ALLOW_DOWNLOAD=1
 
@@ -716,6 +721,7 @@ while [[ $# -gt 0 ]]; do
       fi
       VERSION="$2"; shift 2 ;;
     --clean)       CLEAN=1; shift ;;
+    --debug)       DEBUG=1; shift ;;
     --jdk)
       if [[ $# -lt 2 || -z "$2" || "$2" == -* ]]; then
         echo "ERROR: $1 requires a JDK directory path (e.g., ./buildAar --jdk \"C:/Program Files/Java/jdk-17\")" >&2
@@ -775,12 +781,22 @@ TASKS=()
 [[ $CLEAN -eq 1 ]] && TASKS+=(clean)
 TASKS+=(bundleSdkAar)
 
-echo "==> ./gradlew ${TASKS[*]} -PsdkVersion=$VERSION"
-./gradlew "${TASKS[@]}" "-Dorg.gradle.java.home=$GRADLE_JAVA_HOME" -PsdkVersion="$VERSION"
+# --debug: bundleSdkAar merges the modules' debug AARs (BuildConfig.DEBUG = true, so the APDU
+# trace and the PAX logs reach logcat) and names the files ...-debug (gradle/bundle-sdk-aar.gradle).
+GRADLE_PROPS=(-PsdkVersion="$VERSION")
+SUFFIX=""
+if [[ $DEBUG -eq 1 ]]; then
+  GRADLE_PROPS+=(-PsdkDebug=true)
+  SUFFIX="-debug"
+  echo "==> DEBUG AAR: APDU trace on (adb logcat -s ApduTrace). For testing only."
+fi
+
+echo "==> ./gradlew ${TASKS[*]} ${GRADLE_PROPS[*]}"
+./gradlew "${TASKS[@]}" "-Dorg.gradle.java.home=$GRADLE_JAVA_HOME" "${GRADLE_PROPS[@]}"
 
 OUT="$SDK_DIR/build/sdk-aar"
-AAR="$OUT/emvenhance-sdk-$VERSION.aar"
-DEPS="$OUT/emvenhance-sdk-$VERSION-dependencies.gradle"
+AAR="$OUT/emvenhance-sdk-$VERSION$SUFFIX.aar"
+DEPS="$OUT/emvenhance-sdk-$VERSION$SUFFIX-dependencies.gradle"
 [[ -f "$AAR" ]] || { echo "ERROR: $AAR was not produced" >&2; exit 1; }
 
 mkdir -p "$DIST"

@@ -35,7 +35,9 @@ tasks.register('bundleSdkAar') {
     description = 'Merges all SDK library AARs into one self-contained AAR.'
 
     def modules = rootProject.ext.sdkPublishModules
-    def variant = project.hasProperty('sdkDebug') ? 'Debug' : 'Release'
+    // -PsdkDebug or -PsdkDebug=true: debug; absent or -PsdkDebug=false: release.
+    def debugProp = project.findProperty('sdkDebug')
+    def variant = (debugProp != null && debugProp.toString() != 'false') ? 'Debug' : 'Release'
     def suffix = variant == 'Debug' ? '-debug' : ''
     dependsOn modules.collect { "${it}:bundle${variant}Aar" }
 
