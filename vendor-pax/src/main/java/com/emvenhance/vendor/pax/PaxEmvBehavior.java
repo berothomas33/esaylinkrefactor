@@ -970,7 +970,7 @@ public class PaxEmvBehavior extends AbstractEmvBehavior
         // until closed (the PED verifies the PIN after enter() returns), so close it here: left
         // open, it sits over the card screen while the bank answers, and the card screen
         // closing under it leaks its window.
-        closePinPad();
+        closePinPad("1st GENERATE AC done");
         int resultCode = tx.transResult.getResultCode();
         TransResultEnum transResultEnum = tx.transResult.getTransResult();
         ez("4.4", "chip kernel (1st GENERATE AC): ret=" + resultCode
@@ -1055,8 +1055,9 @@ public class PaxEmvBehavior extends AbstractEmvBehavior
         return tx.transResult != null && tx.transResult.getTransResult() != null;
     }
 
-    private void closePinPad() {
+    private void closePinPad(String when) {
         if (tx.activePinPad != null) {
+            ez("4.3", "PIN pad: closing it, " + when);
             tx.activePinPad.dismiss();
             tx.activePinPad = null;
         }
@@ -1065,7 +1066,7 @@ public class PaxEmvBehavior extends AbstractEmvBehavior
     private void finishContactStage() {
         kernel.contact.registerEmvProcessListener(null);
         PaxReaders.close(false);
-        closePinPad();
+        closePinPad("chip stage ending");
         if (!isRunning()) {
             noteResultNotReported();
             return;
