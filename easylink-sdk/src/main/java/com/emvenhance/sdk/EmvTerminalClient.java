@@ -11,6 +11,7 @@ import com.emvenhance.core.terminal.TerminalBusyException;
 import com.emvenhance.core.transaction.TransactionConfig;
 import com.emvenhance.core.util.EasyLog;
 import com.emvenhance.sdk.callback.TransactionCallback;
+import com.emvenhance.sdk.callback.TransactionStepListener;
 import com.emvenhance.sdk.callback.UpdateParameterCallback;
 import com.emvenhance.sdk.dto.BaseResponse;
 import com.emvenhance.sdk.dto.CompleteTransRequest;
@@ -153,7 +154,9 @@ public final class EmvTerminalClient implements EmvTerminalClientInterface {
         HostBridge session = new HostBridge(new HostBridge.Callbacks() {
             @Override
             public void onStep(@NonNull String step, @Nullable String message) {
-                callback.onStep(step, message);
+                if (callback instanceof TransactionStepListener) {
+                    ((TransactionStepListener) callback).onStep(step, message);
+                }
             }
 
             @Override
