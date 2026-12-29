@@ -68,6 +68,14 @@ public class PaxTerminal extends PosTerminal {
 
     @Override
     public MasterKey masterKey() {
+        try {
+            PaxMasterKey.generatePOSMasterKey(BaseApplication.getAppContext());
+            EasyLog.i("0.4", "PAX", "POS master key ready");
+        } catch (Exception e) {
+            LogUtils.e(TAG, "POS master key not written: " + e.getClass().getSimpleName());
+            EasyLog.w("0.4", "PAX", "POS master key not written: " + e.getClass().getSimpleName()
+                    + " " + e.getMessage());
+        }
         return new PaxMasterKey();
     }
 
